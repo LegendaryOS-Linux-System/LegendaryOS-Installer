@@ -7,7 +7,7 @@ export default function Welcome() {
   return (
     <div class="col">
       <p class="lead">
-        Ten kreator przeprowadzi Cię przez instalację HackerOS (Standard Edition) na tym komputerze.
+        Ten kreator przeprowadzi Cię przez instalację LegendaryOS (atomowej Fedory, Standard Edition) na tym komputerze.
         Zajmie to kilka minut — w każdej chwili możesz wrócić do poprzedniego kroku.
       </p>
       <Show when={boot()}>
