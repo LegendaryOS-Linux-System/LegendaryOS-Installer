@@ -2,6 +2,7 @@ mod model
 mod util
 mod network
 mod profiles
+mod locales
 
 use "std -> strings" from "str"
 
@@ -12,8 +13,15 @@ use "std -> strings" from "str"
 ;;   s = krok „sekretny” (polecenie nie trafia do logu)
 ;;   a = wykonywany także przy wznawianiu (np. montowanie)
 ;; Hasła NIE występują w poleceniach: runner wczytuje je ze zmiennych
-;; HOS_USER_PW / HOS_ROOT_PW / HOS_LUKS_PW (plik `secrets`, 0600).
-;; Funkcje hos_* pochodzą z runner.sh.
+;; LOS_USER_PW / LOS_ROOT_PW / LOS_LUKS_PW (plik `secrets`, 0600).
+;; Funkcje los_* pochodzą z runner.sh (main/runtime/runner.sh).
+;;
+;; Model instalacji (atomowa Fedora z FastTree):
+;;   1. partycje: ESP (UEFI) + osobna /boot + root; root zawiera system/ state/ packages/ tools/ home/
+;;   2. obraz bazowy z ISO (LiveOS/squashfs.img) → `lpm bootstrap` → /state/fasttree (composefs + dm-verity)
+;;   3. konfiguracja trafia do /state/etc (mutowalne); /system jest tylko do odczytu i pochodzi z obrazu
+;;   4. jądro + initramfs (moduł legendary-root montuje composefs) + GRUB (shim/GRUB Fedory na ESP)
+;;   5. warstwy profilu (`lpm install`) i opcjonalna aktualizacja /tools
 
 pub struct PlanStep is
     pub label:   string
@@ -30,25 +38,6 @@ fn soft(label: string, command: string) -> PlanStep is return mk("c", label, com
 fn always(label: string, command: string) -> PlanStep is return mk("a", label, command) end
 fn secret(label: string, command: string) -> PlanStep is return mk("s", label, command) end
 
-pub fn hsharp_version() -> string is return "0.9" end
-pub fn bit_version() -> string is return "0.3.0" end
-
-fn hsharp_url() -> string is
-    return "https://github.com/HackerOS-Linux-System/H-Sharp/releases/download/v" + hsharp_version() + "/hsharp"
-end
-
-fn hsharp_std_url() -> string is
-    return "https://github.com/HackerOS-Linux-System/H-Sharp/archive/refs/heads/main.tar.gz"
-end
-
-fn bit_url() -> string is
-    return "https://github.com/HackerOS-Linux-System/bit/releases/download/v" + bit_version() + "/bit"
-end
-
-;; Polecenie w nowym systemie. `inner` jest cytowane w całości.
-fn chroot_sh(inner: string) -> string is
-    return "arch-chroot /mnt /bin/sh -c " + util::sh_quote(inner)
-end
 
 fn q(s: string) -> string is return util::sh_quote(s) end
 
@@ -58,70 +47,65 @@ fn ptype(table: string, name: string) -> string is
     return name
 end
 
+fn part_name(disk: string, n: int) -> string is
+    return "$(los_part " + q(disk) + " " + to_string(n) + ")"
+end
+
+;; Rozmiary w MiB: ESP 512, /boot 1024 (jądra + initramfs + GRUB; obraz systemu jest w /state).
+fn esp_mb() -> int is return 512 end
+fn boot_mb() -> int is return 1024 end
+
 ;; ── Partycjonowanie ──────────────────────────────────────────────────
 
 fn cleanup_step() -> PlanStep is
     return step("Odmontowywanie wcześniejszych punktów montowania",
-        "umount -R /mnt 2>/dev/null; swapoff -a 2>/dev/null; cryptsetup close cryptroot 2>/dev/null; true")
+        "los_umount_all; swapoff -a 2>/dev/null; cryptsetup close cryptroot 2>/dev/null; true")
 end
 
-fn part_name(disk: string, n: int) -> string is
-    return "$(hos_part " + q(disk) + " " + to_string(n) + ")"
-end
-
-;; Zmienne trwałe: ESP_PART, BOOT_PART (osobna /boot), ROOT_PART (partycja z
+;; Zmienne trwałe: ESP_PART, BOOT_PART (osobna /boot — zawsze), ROOT_PART (partycja z
 ;; rootem lub kontener LUKS), ROOT_DEV (to, co jest montowane w /mnt).
 fn root_dev_step(cfg: model::InstallConfig) -> PlanStep is
     if cfg.luks is
-        return step("Zapamiętanie urządzenia głównego (LUKS)", "hos_set ROOT_DEV /dev/mapper/cryptroot")
+        return step("Zapamiętanie urządzenia głównego (LUKS)", "los_set ROOT_DEV /dev/mapper/cryptroot")
     end
-    return step("Zapamiętanie urządzenia głównego", "hos_set ROOT_DEV \"$ROOT_PART\"")
+    return step("Zapamiętanie urządzenia głównego", "los_set ROOT_DEV \"$ROOT_PART\"")
 end
 
 fn format_root_steps(cfg: model::InstallConfig, fs: string) -> [PlanStep] is
     let mut out: [PlanStep] = []
     if cfg.luks is
-        out.push(step("Szyfrowanie partycji głównej (LUKS2)", "hos_luks_format \"$ROOT_PART\""))
+        out.push(step("Szyfrowanie partycji głównej (LUKS2)", "los_luks_format \"$ROOT_PART\""))
     end
     out.push(root_dev_step(cfg))
-    out.push(step("Formatowanie partycji głównej (" + fs + ")", "hos_mkfs " + fs + " \"$ROOT_DEV\""))
+    out.push(step("Formatowanie partycji głównej (" + fs + ")", "los_mkfs " + fs + " \"$ROOT_DEV\" legendary"))
     return out
 end
 
 fn auto_steps(cfg: model::InstallConfig) -> [PlanStep] is
     let d: string = cfg.target_disk
+    let esp_end: string = to_string(1 + esp_mb()) + "MiB"
+    let boot_end_uefi: string = to_string(1 + esp_mb() + boot_mb()) + "MiB"
+    let boot_end_bios: string = to_string(1 + boot_mb()) + "MiB"
     let mut out: [PlanStep] = []
     out.push(step("Czyszczenie tablicy partycji na " + d, "wipefs -a " + q(d)))
     if cfg.uefi is
         out.push(step("Tworzenie tablicy GPT", "parted -s " + q(d) + " mklabel gpt"))
-        out.push(step("Tworzenie partycji EFI (512 MiB)", "parted -s " + q(d) + " mkpart ESP fat32 1MiB 513MiB && parted -s " + q(d) + " set 1 esp on"))
-        out.push(step("Zapamiętanie partycji EFI", "hos_set ESP_PART " + part_name(d, 1)))
-        if cfg.luks is
-            out.push(step("Tworzenie niezaszyfrowanej partycji /boot (1 GiB)", "parted -s " + q(d) + " mkpart boot ext4 513MiB 1537MiB"))
-            out.push(step("Tworzenie partycji głównej", "parted -s " + q(d) + " mkpart root ext4 1537MiB 100%"))
-            out.push(step("Zapamiętanie partycji", "hos_set BOOT_PART " + part_name(d, 2) + " && hos_set ROOT_PART " + part_name(d, 3)))
-        else is
-            out.push(step("Tworzenie partycji głównej", "parted -s " + q(d) + " mkpart root ext4 513MiB 100%"))
-            out.push(step("Zapamiętanie partycji", "hos_set ROOT_PART " + part_name(d, 2)))
-        end
+        out.push(step("Tworzenie partycji EFI (512 MiB)", "parted -s " + q(d) + " mkpart ESP fat32 1MiB " + esp_end + " && parted -s " + q(d) + " set 1 esp on"))
+        out.push(step("Tworzenie partycji /boot (1 GiB)", "parted -s " + q(d) + " mkpart boot ext4 " + esp_end + " " + boot_end_uefi))
+        out.push(step("Tworzenie partycji głównej", "parted -s " + q(d) + " mkpart root ext4 " + boot_end_uefi + " 100%"))
+        out.push(step("Zapamiętanie partycji",
+            "los_set ESP_PART " + part_name(d, 1) + " && los_set BOOT_PART " + part_name(d, 2) + " && los_set ROOT_PART " + part_name(d, 3)))
     else is
         out.push(step("Tworzenie tablicy MBR", "parted -s " + q(d) + " mklabel msdos"))
-        if cfg.luks is
-            out.push(step("Tworzenie niezaszyfrowanej partycji /boot (1 GiB)", "parted -s " + q(d) + " mkpart primary ext4 1MiB 1025MiB && parted -s " + q(d) + " set 1 boot on"))
-            out.push(step("Tworzenie partycji głównej", "parted -s " + q(d) + " mkpart primary ext4 1025MiB 100%"))
-            out.push(step("Zapamiętanie partycji", "hos_set BOOT_PART " + part_name(d, 1) + " && hos_set ROOT_PART " + part_name(d, 2)))
-        else is
-            out.push(step("Tworzenie partycji głównej", "parted -s " + q(d) + " mkpart primary ext4 1MiB 100% && parted -s " + q(d) + " set 1 boot on"))
-            out.push(step("Zapamiętanie partycji", "hos_set ROOT_PART " + part_name(d, 1)))
-        end
+        out.push(step("Tworzenie partycji /boot (1 GiB)", "parted -s " + q(d) + " mkpart primary ext4 1MiB " + boot_end_bios + " && parted -s " + q(d) + " set 1 boot on"))
+        out.push(step("Tworzenie partycji głównej", "parted -s " + q(d) + " mkpart primary ext4 " + boot_end_bios + " 100%"))
+        out.push(step("Zapamiętanie partycji", "los_set BOOT_PART " + part_name(d, 1) + " && los_set ROOT_PART " + part_name(d, 2)))
     end
     out.push(step("Odświeżanie tablicy partycji", "partprobe " + q(d) + "; udevadm settle; sleep 1; true"))
     if cfg.uefi is
-        out.push(step("Formatowanie partycji EFI (FAT32)", "mkfs.fat -F32 \"$ESP_PART\""))
+        out.push(step("Formatowanie partycji EFI (FAT32)", "los_mkfs vfat \"$ESP_PART\" EFI"))
     end
-    if cfg.luks is
-        out.push(step("Formatowanie partycji /boot (ext4)", "mkfs.ext4 -F \"$BOOT_PART\""))
-    end
+    out.push(step("Formatowanie partycji /boot (ext4)", "los_mkfs ext4 \"$BOOT_PART\" boot"))
     out = out + format_root_steps(cfg, cfg.filesystem)
     return out
 end
@@ -137,33 +121,31 @@ fn alongside_steps(cfg: model::InstallConfig, free: model::FreeSpace, esp: strin
         let a: string = to_string(cur) + "MiB"
         cur += 2
         out.push(step("Tworzenie partycji bios_grub (GPT + BIOS)",
-            "hos_mkpart_record " + q(d) + " BIOSGRUB_PART " + ptype(table, "bios_grub") + " " + a + " " + to_string(cur) + "MiB && " +
-            "parted -s " + q(d) + " set $(hos_partnum \"$BIOSGRUB_PART\") bios_grub on"))
+            "los_mkpart_record " + q(d) + " BIOSGRUB_PART " + ptype(table, "bios_grub") + " " + a + " " + to_string(cur) + "MiB && " +
+            "parted -s " + q(d) + " set $(los_partnum \"$BIOSGRUB_PART\") bios_grub on"))
     end
 
     if cfg.uefi is
         if esp != "" is
-            out.push(step("Użycie istniejącej partycji EFI (bez formatowania)", "hos_set ESP_PART " + q(esp)))
+            out.push(step("Użycie istniejącej partycji EFI (bez formatowania)", "los_set ESP_PART " + q(esp)))
         else is
             let a: string = to_string(cur) + "MiB"
-            cur += 512
+            cur += esp_mb()
             out.push(step("Tworzenie partycji EFI (512 MiB)",
-                "hos_mkpart_record " + q(d) + " ESP_PART " + ptype(table, "ESP") + " fat32 " + a + " " + to_string(cur) + "MiB && " +
-                "parted -s " + q(d) + " set $(hos_partnum \"$ESP_PART\") esp on"))
-            out.push(step("Formatowanie partycji EFI (FAT32)", "mkfs.fat -F32 \"$ESP_PART\""))
+                "los_mkpart_record " + q(d) + " ESP_PART " + ptype(table, "ESP") + " fat32 " + a + " " + to_string(cur) + "MiB && " +
+                "parted -s " + q(d) + " set $(los_partnum \"$ESP_PART\") esp on"))
+            out.push(step("Formatowanie partycji EFI (FAT32)", "los_mkfs vfat \"$ESP_PART\" EFI"))
         end
     end
 
-    if cfg.luks is
-        let a: string = to_string(cur) + "MiB"
-        cur += 1024
-        out.push(step("Tworzenie niezaszyfrowanej partycji /boot (1 GiB)",
-            "hos_mkpart_record " + q(d) + " BOOT_PART " + ptype(table, "boot") + " ext4 " + a + " " + to_string(cur) + "MiB"))
-        out.push(step("Formatowanie partycji /boot (ext4)", "mkfs.ext4 -F \"$BOOT_PART\""))
-    end
+    let a: string = to_string(cur) + "MiB"
+    cur += boot_mb()
+    out.push(step("Tworzenie partycji /boot (1 GiB)",
+        "los_mkpart_record " + q(d) + " BOOT_PART " + ptype(table, "boot") + " ext4 " + a + " " + to_string(cur) + "MiB"))
+    out.push(step("Formatowanie partycji /boot (ext4)", "los_mkfs ext4 \"$BOOT_PART\" boot"))
 
     out.push(step("Tworzenie partycji głównej w wolnym obszarze",
-        "hos_mkpart_record " + q(d) + " ROOT_PART " + ptype(table, "root") + " ext4 " + to_string(cur) + "MiB " + end_s))
+        "los_mkpart_record " + q(d) + " ROOT_PART " + ptype(table, "root") + " ext4 " + to_string(cur) + "MiB " + end_s))
     out = out + format_root_steps(cfg, cfg.filesystem)
     return out
 end
@@ -199,30 +181,36 @@ fn sorted_mounts(parts: [model::PartSpec]) -> [model::PartSpec] is
     return out
 end
 
+fn manual_root_fs(cfg: model::InstallConfig) -> string is
+    let mut i: int = 0
+    while i < cfg.manual_parts.len() is
+        if cfg.manual_parts[i].mountpoint == "/" is return cfg.manual_parts[i].fs end
+        i += 1
+    end
+    return "ext4"
+end
+
 fn manual_steps(cfg: model::InstallConfig) -> [PlanStep] is
     let mut out: [PlanStep] = []
-    let mut root_fs: string = "ext4"
+    let root_fs: string = manual_root_fs(cfg)
     let mut i: int = 0
     while i < cfg.manual_parts.len() is
         let p: model::PartSpec = cfg.manual_parts[i]
-        if p.mountpoint == "/" is
-            root_fs = p.fs
-            out.push(step("Zapamiętanie partycji głównej", "hos_set ROOT_PART " + q(p.device)))
-        end
-        if p.mountpoint == "/boot" is out.push(step("Zapamiętanie partycji /boot", "hos_set BOOT_PART " + q(p.device))) end
-        if p.mountpoint == "/boot/efi" is out.push(step("Zapamiętanie partycji EFI", "hos_set ESP_PART " + q(p.device))) end
+        if p.mountpoint == "/" is out.push(step("Zapamiętanie partycji głównej", "los_set ROOT_PART " + q(p.device))) end
+        if p.mountpoint == "/boot" is out.push(step("Zapamiętanie partycji /boot", "los_set BOOT_PART " + q(p.device))) end
+        if p.mountpoint == "/boot/efi" is out.push(step("Zapamiętanie partycji EFI", "los_set ESP_PART " + q(p.device))) end
         i += 1
     end
     if cfg.luks is
-        out.push(step("Szyfrowanie partycji głównej (LUKS2)", "hos_luks_format \"$ROOT_PART\""))
+        out.push(step("Szyfrowanie partycji głównej (LUKS2)", "los_luks_format \"$ROOT_PART\""))
     end
     out.push(root_dev_step(cfg))
-    out.push(step("Formatowanie partycji głównej (" + root_fs + ")", "hos_mkfs " + root_fs + " \"$ROOT_DEV\""))
+    out.push(step("Formatowanie partycji głównej (" + root_fs + ")", "los_mkfs " + root_fs + " \"$ROOT_DEV\" legendary"))
     let mut k: int = 0
     while k < cfg.manual_parts.len() is
         let p: model::PartSpec = cfg.manual_parts[k]
         if p.mountpoint != "/" && p.format is
-            out.push(step("Formatowanie " + p.device + " (" + p.fs + ")", "hos_mkfs " + p.fs + " " + q(p.device)))
+            out.push(step("Formatowanie " + p.device + " (" + p.fs + ")", "los_mkfs " + p.fs + " " + q(p.device)))
         end
         k += 1
     end
@@ -231,7 +219,7 @@ end
 
 pub fn partition_steps(cfg: model::InstallConfig, free: model::FreeSpace, esp: string, table: string) -> [PlanStep] is
     let mut out: [PlanStep] = []
-    out.push(step("Sprawdzanie dysku docelowego " + cfg.target_disk, "hos_check_target " + q(cfg.target_disk)))
+    out.push(step("Sprawdzanie dysku docelowego " + cfg.target_disk, "los_check_target " + q(cfg.target_disk)))
     out.push(cleanup_step())
     if cfg.partition_mode == "alongside" is
         out = out + alongside_steps(cfg, free, esp, table)
@@ -247,16 +235,16 @@ end
 pub fn mount_steps(cfg: model::InstallConfig) -> [PlanStep] is
     let mut out: [PlanStep] = []
     if cfg.luks is
-        out.push(mk("a", "Odblokowanie zaszyfrowanej partycji", "hos_luks_open \"$ROOT_PART\""))
+        out.push(mk("a", "Odblokowanie zaszyfrowanej partycji", "los_luks_open \"$ROOT_PART\""))
     end
-    out.push(always("Montowanie partycji głównej w /mnt", "hos_mount_idem \"$ROOT_DEV\" /mnt"))
+    out.push(always("Montowanie partycji głównej w /mnt", "los_mount_idem \"$ROOT_DEV\" /mnt"))
     if cfg.partition_mode == "manual" is
         let sorted: [model::PartSpec] = sorted_mounts(cfg.manual_parts)
         let mut i: int = 0
         while i < sorted.len() is
             if sorted[i].mountpoint != "/" is
                 out.push(always("Montowanie " + sorted[i].mountpoint,
-                    "hos_mount_idem " + q(sorted[i].device) + " " + q("/mnt" + sorted[i].mountpoint)))
+                    "los_mount_idem " + q(sorted[i].device) + " " + q("/mnt" + sorted[i].mountpoint)))
             end
             i += 1
         end
@@ -268,92 +256,101 @@ pub fn mount_steps(cfg: model::InstallConfig) -> [PlanStep] is
             s += 1
         end
     else is
-        if cfg.luks is
-            out.push(always("Montowanie /boot", "hos_mount_idem \"$BOOT_PART\" /mnt/boot"))
-        end
+        out.push(always("Montowanie /boot", "los_mount_idem \"$BOOT_PART\" /mnt/boot"))
         if cfg.uefi is
-            out.push(always("Montowanie partycji EFI w /boot/efi", "hos_mount_idem \"$ESP_PART\" /mnt/boot/efi"))
+            out.push(always("Montowanie partycji EFI w /boot/efi", "los_mount_idem \"$ESP_PART\" /mnt/boot/efi"))
         end
     end
     return out
 end
 
-;; ── System bazowy ────────────────────────────────────────────────────
+;; ── Obraz bazowy: FastTree + composefs ───────────────────────────────
 pub fn base_system_steps(cfg: model::InstallConfig) -> [PlanStep] is
-    let prof: model::Profile = profiles::find(cfg.profile)
     let mut out: [PlanStep] = []
-    out.push(step("Rozpakowywanie systemu bazowego (" + prof.label + ")",
-        "unsquashfs -f -d /mnt " + q(profiles::image_path(prof))))
-    out.push(step("Generowanie /etc/fstab", "genfstab -U /mnt > /mnt/etc/fstab"))
-    if cfg.enable_swap && cfg.partition_mode != "manual" is
-        let mb: string = to_string(cfg.swap_size_mb)
-        let make: string = if cfg.filesystem == "btrfs"
-            then "btrfs filesystem mkswapfile --size " + mb + "M /mnt/swapfile"
-            else "fallocate -l " + mb + "M /mnt/swapfile && chmod 600 /mnt/swapfile && mkswap /mnt/swapfile"
-        out.push(step("Tworzenie pliku wymiany (" + mb + " MiB)",
-            make + " && echo '/swapfile none swap defaults 0 0' >> /mnt/etc/fstab"))
-    end
-    return out
-end
+    out.push(always("Montowanie obrazu bazowego LegendaryOS (ISO)", "los_src_mount"))
+    out.push(step("Sprawdzanie wolnego miejsca", "los_check_space \"$SRC\""))
+    out.push(step("Wdrażanie obrazu bazowego (FastTree: snapshot, composefs, dm-verity)", "los_bootstrap \"$SRC\""))
+    out.push(always("Udostępnianie /system na czas instalacji", "los_bind_system \"$SRC\""))
 
-;; ── Konfiguracja w nowym systemie ────────────────────────────────────
-pub fn system_config_steps(cfg: model::InstallConfig) -> [PlanStep] is
-    let mut out: [PlanStep] = []
-
-    let mirror_url: string = network::resolve_mirror_url(cfg.mirror_id, cfg.mirror_url)
-    if cfg.mirror_id == "auto" is
-        out.push(soft("Wybór najszybszych serwerów pakietów (reflector)", "hos_mirror_auto"))
-    elsif mirror_url != "" is
-        out.push(step("Ustawianie serwera pakietów", "hos_mirror " + q(mirror_url)))
-    end
-
-    out.push(step("Ustawianie strefy czasowej: " + cfg.timezone,
-        chroot_sh("ln -sf /usr/share/zoneinfo/" + cfg.timezone + " /etc/localtime && hwclock --systohc")))
-    out.push(step("Ustawianie lokalizacji: " + cfg.locale,
-        chroot_sh("grep -q '^" + cfg.locale + " UTF-8' /etc/locale.gen || echo '" + cfg.locale + " UTF-8' >> /etc/locale.gen; " +
-            "locale-gen && echo 'LANG=" + cfg.locale + "' > /etc/locale.conf")))
-    out.push(step("Ustawianie układu klawiatury: " + cfg.keyboard,
-        chroot_sh("echo 'KEYMAP=" + cfg.keyboard + "' > /etc/vconsole.conf")))
-    out.push(step("Ustawianie nazwy hosta: " + cfg.hostname,
-        chroot_sh("echo '" + cfg.hostname + "' > /etc/hostname && " +
-            "printf '127.0.0.1\\tlocalhost\\n::1\\t\\tlocalhost\\n127.0.1.1\\t" + cfg.hostname + "\\n' > /etc/hosts")))
-
-    let prof: model::Profile = profiles::find(cfg.profile)
-    if prof.packages.len() > 0 is
-        let mut pk: [string] = []
+    out.push(step("Tworzenie /etc/fstab (/state/etc/fstab)", "los_fstab_init"))
+    let mut root_fs: string = cfg.filesystem
+    if cfg.partition_mode == "manual" is root_fs = manual_root_fs(cfg) end
+    out.push(step("fstab: partycja główna", "los_fstab_add \"$ROOT_DEV\" / " + root_fs + " defaults 1"))
+    if cfg.partition_mode == "manual" is
+        let sorted: [model::PartSpec] = sorted_mounts(cfg.manual_parts)
         let mut i: int = 0
-        while i < prof.packages.len() is
-            if util::is_safe_token(prof.packages[i]) is pk.push(prof.packages[i]) end
+        while i < sorted.len() is
+            let p: model::PartSpec = sorted[i]
+            if p.mountpoint != "/" is
+                let opts: string = if p.fs == "vfat" then "umask=0077" else "defaults"
+                let pass: string = if p.mountpoint == "/boot" then "2" else "0"
+                out.push(step("fstab: " + p.mountpoint, "los_fstab_add " + q(p.device) + " " + q(p.mountpoint) + " " + p.fs + " " + opts + " " + pass))
+            end
             i += 1
         end
-        if pk.len() > 0 is
-            out.push(soft("Instalowanie pakietów profilu (" + prof.label + ")",
-                "arch-chroot /mnt pacman -Sy --noconfirm --needed " + str::join(pk, " ")))
+        let mut s: int = 0
+        while s < cfg.manual_parts.len() is
+            if cfg.manual_parts[s].mountpoint == "swap" is
+                out.push(step("fstab: swap", "los_fstab_add " + q(cfg.manual_parts[s].device) + " none swap defaults 0"))
+            end
+            s += 1
         end
-    end
-
-    if cfg.luks is
-        out.push(step("Konfiguracja szyfrowania (crypttab, initramfs, GRUB)", "hos_luks_boot \"$ROOT_PART\""))
+    else is
+        out.push(step("fstab: /boot", "los_fstab_add \"$BOOT_PART\" /boot ext4 defaults 2"))
+        if cfg.uefi is
+            out.push(step("fstab: /boot/efi", "los_fstab_add \"$ESP_PART\" /boot/efi vfat umask=0077 2"))
+        end
+        if cfg.enable_swap is
+            out.push(step("Tworzenie pliku wymiany (" + to_string(cfg.swap_size_mb) + " MiB)",
+                "los_swapfile " + to_string(cfg.swap_size_mb) + " " + cfg.filesystem))
+        end
     end
     return out
 end
 
-;; ── Bootloader ───────────────────────────────────────────────────────
+;; ── Konfiguracja w /state/etc (bez chroota: /etc to dowiązanie do state/etc) ──
+pub fn system_config_steps(cfg: model::InstallConfig) -> [PlanStep] is
+    let mut out: [PlanStep] = []
+    let keymap: string = locales::console_keymap(cfg.keyboard)
+
+    out.push(step("Ustawianie lokalizacji, klawiatury, strefy i nazwy hosta",
+        "los_config_basics " + q(cfg.hostname) + " " + q(cfg.locale) + " " + q(keymap) + " " + q(cfg.keyboard) + " " + q(cfg.timezone)))
+    out.push(soft("Kopiowanie połączeń sieciowych z sesji live", "los_copy_network"))
+    out.push(step("Usuwanie konta i autologowania sesji live", "los_remove_live"))
+
+    let mirror_url: string = network::resolve_mirror_url(cfg.mirror_id, cfg.mirror_url)
+    if mirror_url != "" is
+        out.push(step("Ustawianie serwera pakietów dla lpm", "los_mirror " + q(mirror_url)))
+    end
+
+    let tag: string = "$(cat /mnt/state/fasttree/CURRENT_TAG 2>/dev/null)"
+    out.push(step("Zapisywanie informacji o instalacji",
+        "LOS_BOOT_MODE=" + (if cfg.uefi then "uefi" else "bios") + " los_install_info \"" + tag + "\" " + q(cfg.edition)))
+    return out
+end
+
+;; ── Jądro, initramfs, bootloader ─────────────────────────────────────
 pub fn bootloader_steps(cfg: model::InstallConfig) -> [PlanStep] is
     let mut out: [PlanStep] = []
-    if cfg.partition_mode == "alongside" is
-        out.push(soft("Włączanie os-prober (wykrywanie innych systemów)",
-            chroot_sh("pacman -Q os-prober >/dev/null 2>&1 || pacman -S --noconfirm --needed os-prober; " +
-                "sed -i '/^#*GRUB_DISABLE_OS_PROBER/d' /etc/default/grub; echo 'GRUB_DISABLE_OS_PROBER=false' >> /etc/default/grub")))
+    let luks_arg: string = if cfg.luks then "1" else "0"
+    out.push(step("Instalowanie jądra w /boot", "los_install_kernel \"$SRC\""))
+    if cfg.luks is
+        out.push(step("Konfiguracja szyfrowania (crypttab)",
+            "u=$(los_uuid \"$ROOT_PART\") && printf 'cryptroot\\tUUID=%s\\tnone\\tluks\\n' \"$u\" > /mnt/state/etc/crypttab"))
     end
+    out.push(step("Generowanie initramfs (moduł legendary-root: composefs + dm-verity)",
+        "los_initramfs \"$SRC\" \"$KVER\" " + luks_arg))
+
+    let luks_part: string = if cfg.luks then "\"$ROOT_PART\"" else "''"
+    let alongside: string = if cfg.partition_mode == "alongside" then "1" else "0"
+    out.push(step("Konfiguracja GRUB (/boot/grub2/grub.cfg)",
+        "c=$(los_cmdline \"$KVER\" " + luks_part + " quiet) && los_grub_cfg \"$KVER\" \"$c\" LegendaryOS " + alongside))
     if cfg.uefi is
-        out.push(step("Instalowanie bootloadera (GRUB, UEFI)",
-            "arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=HackerOS --recheck"))
+        out.push(step("Instalowanie bootloadera (shim + GRUB, UEFI)",
+            "los_grub_efi \"$SRC\" " + q(cfg.target_disk) + " \"$ESP_PART\""))
     else is
-        out.push(step("Instalowanie bootloadera (GRUB, BIOS)",
-            "arch-chroot /mnt grub-install --target=i386-pc --recheck " + q(cfg.target_disk)))
+        out.push(step("Instalowanie bootloadera (GRUB, BIOS)", "los_grub_bios " + q(cfg.target_disk)))
     end
-    out.push(step("Generowanie konfiguracji GRUB", "arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg"))
     return out
 end
 
@@ -365,32 +362,36 @@ pub fn account_steps(cfg: model::InstallConfig) -> [PlanStep] is
     let groups: string = if u.is_admin then " -G wheel" else ""
 
     out.push(step("Tworzenie konta użytkownika: " + u.username,
-        "arch-chroot /mnt useradd -m -c " + q(comment) + " -s /bin/bash" + groups + " " + q(u.username)))
-    out.push(secret("Ustawianie hasła użytkownika " + u.username, "hos_set_pw " + q(u.username) + " HOS_USER_PW"))
+        "useradd -R /mnt -m -c " + q(comment) + " -s /bin/bash" + groups + " " + q(u.username)))
+    out.push(secret("Ustawianie hasła użytkownika " + u.username, "los_set_pw " + q(u.username) + " LOS_USER_PW"))
     if u.is_admin is
         out.push(step("Przyznawanie uprawnień sudo (grupa wheel)",
-            "mkdir -p /mnt/etc/sudoers.d && echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-wheel && chmod 440 /mnt/etc/sudoers.d/10-wheel"))
+            "mkdir -p /mnt/state/etc/sudoers.d && echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/state/etc/sudoers.d/10-wheel && chmod 440 /mnt/state/etc/sudoers.d/10-wheel"))
     end
     if cfg.root_password != "" is
-        out.push(secret("Ustawianie hasła roota", "hos_set_pw root HOS_ROOT_PW"))
+        out.push(secret("Ustawianie hasła roota", "los_set_pw root LOS_ROOT_PW"))
     else is
-        out.push(step("Blokowanie logowania na konto roota (dostępny tylko sudo)", "arch-chroot /mnt passwd -l root"))
+        out.push(step("Blokowanie logowania na konto roota (dostępny tylko sudo)", "passwd -R /mnt -l root"))
     end
     return out
 end
 
-;; ── Narzędzia programistyczne (opcjonalne, wymagają sieci) ───────────
-pub fn tools_steps(cfg: model::InstallConfig) -> [PlanStep] is
+;; ── Warstwy profilu i narzędzia (wymagają sieci; błąd nie przerywa instalacji) ──
+pub fn layers_steps(cfg: model::InstallConfig) -> [PlanStep] is
     let mut out: [PlanStep] = []
-    if cfg.install_hsharp is
-        out.push(soft("Instalowanie kompilatora H# " + hsharp_version(),
-            chroot_sh("curl -fL " + q(hsharp_url()) + " -o /usr/bin/h# && chmod 755 /usr/bin/h# && " +
-                "mkdir -p /usr/lib/HackerOS/H# && " +
-                "curl -fL " + q(hsharp_std_url()) + " | tar -xz --strip-components=1 -C /usr/lib/HackerOS/H# H-Sharp-main/std")))
+    let prof: model::Profile = profiles::find(cfg.profile)
+    let mut pk: [string] = []
+    let mut i: int = 0
+    while i < prof.packages.len() is
+        if util::is_safe_token(prof.packages[i]) is pk.push(prof.packages[i]) end
+        i += 1
     end
-    if cfg.install_bit is
-        out.push(soft("Instalowanie menedżera pakietów bit " + bit_version(),
-            chroot_sh("curl -fL " + q(bit_url()) + " -o /usr/bin/bit && chmod 755 /usr/bin/bit")))
+    if pk.len() > 0 is
+        out.push(soft("Dokładanie warstwy profilu: " + prof.label,
+            "lpm --root /mnt -y install " + str::join(pk, " ")))
+    end
+    if cfg.update_tools is
+        out.push(soft("Aktualizacja obrazu narzędzi /tools", "lpm --root /mnt -y tools update"))
     end
     return out
 end
@@ -398,7 +399,7 @@ end
 pub fn finalize_steps(cfg: model::InstallConfig) -> [PlanStep] is
     let mut out: [PlanStep] = []
     out.push(step("Zapisywanie danych na dysku", "sync"))
-    out.push(step("Odmontowywanie systemu plików", "umount -R /mnt"))
+    out.push(step("Odmontowywanie systemu plików", "los_umount_all"))
     if cfg.luks is
         out.push(soft("Zamykanie zaszyfrowanej partycji", "cryptsetup close cryptroot"))
     end
@@ -416,7 +417,7 @@ pub fn full_plan_with(cfg: model::InstallConfig, free: model::FreeSpace, esp: st
     out = out + system_config_steps(cfg)
     out = out + bootloader_steps(cfg)
     out = out + account_steps(cfg)
-    out = out + tools_steps(cfg)
+    out = out + layers_steps(cfg)
     out = out + finalize_steps(cfg)
     return out
 end
