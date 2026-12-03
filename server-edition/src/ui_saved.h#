@@ -53,8 +53,7 @@ pub fn apply_saved(m: ui_state::Model) -> ui_state::Model is
     n.swap_input = tui::textinput_set_value(m.swap_input, to_string(c.swap_size_mb))
     n.luks_on = c.luks
     n.profile_list = select_idx(m.profile_list, profiles::ids(), c.profile)
-    n.hsharp_on = c.install_hsharp
-    n.bit_on = c.install_bit
+    n.tools_on = c.update_tools
     n.hostname_input = tui::textinput_set_value(m.hostname_input, c.hostname)
     n.username_input = tui::textinput_set_value(m.username_input, c.user.username)
     n.fullname_input = tui::textinput_set_value(m.fullname_input, c.user.full_name)
