@@ -14,7 +14,7 @@ export default function Partitions() {
         Wpisz punkt montowania (<b>/</b>, <b>/home</b>, <b>/boot</b>, <b>/boot/efi</b>, <b>swap</b>) albo wybierz go przyciskiem.
         Puste pole = partycja nie jest używana. Partycja <b>/</b> musi być sformatowana
         {boot()?.uefi ? '; w trybie UEFI potrzebna jest też /boot/efi (vfat)' : ''}
-        {cfg.luks ? '; przy szyfrowaniu potrzebna jest osobna /boot' : ''}.
+        ; osobna, niezaszyfrowana /boot (ext4/xfs, min. 1 GiB) jest zawsze wymagana (jądro, initramfs, GRUB).
       </Notice>
       <Show
         when={rows.length > 0}
