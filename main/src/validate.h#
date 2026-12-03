@@ -89,7 +89,12 @@ pub fn validate_manual(cfg: model::InstallConfig) -> ValidationResult is
             has_efi = true
             if p.fs != "vfat" is return fail("Partycja /boot/efi musi być vfat.") end
         end
-        if p.mountpoint == "/boot" is has_boot = true end
+        if p.mountpoint == "/boot" is
+            has_boot = true
+            if p.fs != "ext4" && p.fs != "xfs" && p.fs != "btrfs" is
+                return fail("Partycja /boot musi mieć system plików ext4, xfs lub btrfs.")
+            end
+        end
         let mut j: int = 0
         while j < i is
             if parts[j].device == p.device is
@@ -106,8 +111,10 @@ pub fn validate_manual(cfg: model::InstallConfig) -> ValidationResult is
     if cfg.uefi && !has_efi is
         return fail("W trybie UEFI potrzebna jest partycja /boot/efi (vfat).")
     end
-    if cfg.luks && !has_boot is
-        return fail("Przy szyfrowaniu LUKS potrzebna jest osobna, niezaszyfrowana partycja /boot.")
+    ;; Atomowy układ: /boot (jądro, initramfs, GRUB) jest zawsze osobną, niezaszyfrowaną partycją —
+    ;; obraz systemu montuje dopiero initramfs, więc musi mieć skąd wystartować.
+    if !has_boot is
+        return fail("LegendaryOS wymaga osobnej, niezaszyfrowanej partycji /boot (ext4/xfs, min. 1 GiB).")
     end
     return ok()
 end
@@ -140,7 +147,7 @@ pub fn validate_step(cfg: model::InstallConfig) -> ValidationResult is
 
         model::Step::Disk => is
             if cfg.target_disk == "" is
-                return fail("Wybierz dysk, na którym zainstalować HackerOS.")
+                return fail("Wybierz dysk, na którym zainstalować LegendaryOS.")
             end
             if !util::is_safe_token(cfg.target_disk) is
                 return fail("Nieprawidłowa nazwa urządzenia: " + cfg.target_disk)
