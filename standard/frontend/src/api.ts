@@ -15,7 +15,7 @@ interface Commands {
       core_version: string; uefi: boolean; default_hostname: string; ram_mb: number; cpus: number;
       has_resume: boolean; steps: StepMeta[];
       locales: Choice[]; keyboards: Choice[]; timezones: Choice[];
-      gparted: boolean; alongside_min_mb: number; hsharp_version: string; bit_version: string;
+      gparted: boolean; alongside_min_mb: number; min_disk_gb: number;
     };
   };
   network_status: { args: undefined; result: { online: boolean; wifi_available: boolean; mirrors: Mirror[] } };
