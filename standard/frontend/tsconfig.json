@@ -11,7 +11,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "esModuleInterop": true,
-    "types": []
+    "types": ["@hackeros/silver-types"]
   },
   "include": ["src"]
 }
