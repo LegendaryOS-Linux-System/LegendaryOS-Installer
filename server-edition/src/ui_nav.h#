@@ -144,7 +144,7 @@ pub fn on_tick(m: ui_state::Model) -> ui_state::Model is
         if p.state == "idle" is
             n.idle_ticks = n.idle_ticks + 1
             if n.idle_ticks > 150 is
-                n.error_msg = "Wykonawca instalacji nie wystartował. Sprawdź /var/log/hackeros-installer.log."
+                n.error_msg = "Wykonawca instalacji nie wystartował. Sprawdź /var/log/legendaryos-installer.log."
                 n.install_ok = false
                 n.step = model::Step::Done
             end
