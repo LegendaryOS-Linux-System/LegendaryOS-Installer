@@ -56,8 +56,7 @@ pub struct Model is
 
     ;; pakiety
     pub profile_list: any
-    pub hsharp_on:    bool
-    pub bit_on:       bool
+    pub tools_on:     bool
 
     ;; konto
     pub hostname_input: any
@@ -120,7 +119,7 @@ pub fn init() -> any is
         online: false, wifi_nets: [], wifi_list: list_from([]),
         wifi_pw: tui::textinput_new("hasło sieci"), wifi_msg: "", connecting: false,
         mirror_list: tui::list_new(network::mirror_labels()),
-        mirror_url: tui::textinput_new("https://mirror.example.org/archlinux"),
+        mirror_url: tui::textinput_new("https://mirror.example.org/fedora/linux"),
 
         disk_list: tui::list_new(disk_labels), disks: disks,
         mode_list: tui::list_new(mode_labels()),
@@ -131,7 +130,7 @@ pub fn init() -> any is
 
         parts: [], mp_inputs: [], part_fs: [], part_fmt: [], part_row: 0,
 
-        profile_list: tui::list_new(profile_menu()), hsharp_on: false, bit_on: false,
+        profile_list: tui::list_new(profile_menu()), tools_on: false,
 
         hostname_input: hostname_ti,
         username_input: tui::textinput_new("np. hacker"),
