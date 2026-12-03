@@ -81,7 +81,7 @@ end
 
 pub fn view_done(m: ui_state::Model) -> string is
     let r: model::InstallResult = installer_run::result()
-    let title: string = if m.install_ok then "HackerOS został zainstalowany" else "Instalacja nie powiodła się"
+    let title: string = if m.install_ok then "LegendaryOS został zainstalowany" else "Instalacja nie powiodła się"
     let mut body: string = ""
     if !m.install_ok && r.failed_label != "" is
         body = body + tui::style_render(ui_widgets::error_style(), "Błąd w kroku: " + r.failed_label + " (kod wyjścia " + to_string(r.failed_code) + ")") + "\n"
@@ -132,7 +132,7 @@ pub fn frame(m: ui_state::Model, content: string) -> string is
     if w >= 40 is st = tui::style_width(st, w) end
     let h: int = m.term_h - 6
     if h > 0 && tui::block_height(content) <= h is st = tui::style_height(st, h) end
-    let left: string = "HackerOS Installer · Server Edition · " + (if m.uefi then "UEFI" else "BIOS") +
+    let left: string = "LegendaryOS Installer · Server Edition · " + (if m.uefi then "UEFI" else "BIOS") +
         " · krok " + to_string(steps::step_index(m.step) + 1) + "/" + to_string(steps::step_count())
     let right: string = "ctrl+c wyjście"
     let bar: string = tui::colorize(tui::statusbar(left, right, if m.term_w > 2 then m.term_w - 2 else 78), "8")
