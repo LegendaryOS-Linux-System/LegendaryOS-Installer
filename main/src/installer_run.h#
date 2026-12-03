@@ -14,7 +14,7 @@ use "std -> strings"  from "str"
 ;; runner w osobnej sesji (setsid) — zamknięcie okna go nie zabija.
 ;; Interfejsy odpytują `poll()` (≈ co 100–500 ms).
 
-pub fn log_file_path() -> string is return "/var/log/hackeros-installer.log" end
+pub fn log_file_path() -> string is return "/var/log/legendaryos-installer.log" end
 fn dir() -> string is return network::state_dir() end
 fn f(name: string) -> string is return dir() + "/" + name end
 
@@ -91,9 +91,9 @@ end
 
 fn secrets_text(cfg: model::InstallConfig) -> string is
     let mut s: string = ""
-    s = s + "HOS_USER_PW=" + util::sh_quote(cfg.user.password) + "\n"
-    s = s + "HOS_ROOT_PW=" + util::sh_quote(cfg.root_password) + "\n"
-    s = s + "HOS_LUKS_PW=" + util::sh_quote(cfg.luks_password) + "\n"
+    s = s + "LOS_USER_PW=" + util::sh_quote(cfg.user.password) + "\n"
+    s = s + "LOS_ROOT_PW=" + util::sh_quote(cfg.root_password) + "\n"
+    s = s + "LOS_LUKS_PW=" + util::sh_quote(cfg.luks_password) + "\n"
     return s
 end
 
@@ -117,7 +117,7 @@ pub fn start(cfg: model::InstallConfig, resume: bool) -> string is
     process::run("chmod 700 " + util::sh_quote(f("runner.sh")))
 
     let flag: string = if resume then "1" else "0"
-    process::spawn("HOS_STATE=" + util::sh_quote(dir()) + " HOS_LOG=" + util::sh_quote(log_file_path()) +
+    process::spawn("LOS_STATE=" + util::sh_quote(dir()) + " LOS_LOG=" + util::sh_quote(log_file_path()) +
         " setsid sh " + util::sh_quote(f("runner.sh")) + " " + flag + " >/dev/null 2>&1")
     return ""
 end
