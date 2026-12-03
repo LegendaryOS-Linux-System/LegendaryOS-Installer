@@ -1,8 +1,8 @@
 {
-  "name": "hackeros-installer-frontend",
+  "name": "legendaryos-installer-frontend",
   "private": true,
-  "version": "0.3.0",
-  "description": "Interfejs instalatora HackerOS — TypeScript + Solid.js (Silver)",
+  "version": "0.4.0",
+  "description": "Interfejs instalatora LegendaryOS — TypeScript + Solid.js (Silver)",
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
@@ -15,6 +15,7 @@
   "devDependencies": {
     "@babel/core": "^7.26.0",
     "@babel/preset-typescript": "^7.26.0",
+    "@hackeros/silver-types": "^0.5.0",
     "babel-preset-solid": "^1.9.3",
     "esbuild": "^0.24.0",
     "esbuild-plugin-solid": "^0.6.0",
