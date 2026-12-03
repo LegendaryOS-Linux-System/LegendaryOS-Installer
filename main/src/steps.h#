@@ -49,7 +49,7 @@ pub fn step_title(step: model::Step) -> string is
         model::Step::Network    => "Sieć"
         model::Step::Disk       => "Dysk instalacyjny"
         model::Step::Partitions => "Partycje"
-        model::Step::Profile    => "Profil instalacji"
+        model::Step::Profile    => "Profil (warstwy systemu)"
         model::Step::Account    => "Konto użytkownika"
         model::Step::Summary    => "Podsumowanie"
         model::Step::Installing => "Instalacja"
@@ -59,14 +59,14 @@ end
 
 pub fn step_subtitle(step: model::Step) -> string is
     match step is
-        model::Step::Welcome    => "Kreator instalacji HackerOS"
+        model::Step::Welcome    => "Kreator instalacji LegendaryOS (atomowa Fedora)"
         model::Step::Language   => "Wybierz język systemu i format regionalny"
         model::Step::Keyboard   => "Wybierz układ klawiatury używany po instalacji"
         model::Step::Timezone   => "Wybierz strefę czasową dla zegara systemowego"
         model::Step::Network    => "Połącz się z Internetem i wybierz serwer pakietów"
         model::Step::Disk       => "Wybierz dysk i sposób partycjonowania"
         model::Step::Partitions => "Przypisz punkty montowania do istniejących partycji"
-        model::Step::Profile    => "Wybierz zestaw oprogramowania"
+        model::Step::Profile    => "Wybierz zestaw pakietów dokładanych jako warstwy obrazu"
         model::Step::Account    => "Utwórz swoje konto użytkownika"
         model::Step::Summary    => "Sprawdź ustawienia przed rozpoczęciem instalacji"
         model::Step::Installing => "Trwa instalacja — nie wyłączaj komputera"
