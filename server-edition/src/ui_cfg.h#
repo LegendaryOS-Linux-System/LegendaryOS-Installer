@@ -56,11 +56,10 @@ pub fn build_cfg(m: ui_state::Model) -> model::InstallConfig is
     end
 
     cfg.profile = profiles::ids()[tui::list_selected_index(m.profile_list)]
-    cfg.install_hsharp = m.hsharp_on
-    cfg.install_bit = m.bit_on
+    cfg.update_tools = m.tools_on
 
     let hostname_val: string = str::trim(tv(m.hostname_input))
-    cfg.hostname = if hostname_val == "" then "hackeros" else hostname_val
+    cfg.hostname = if hostname_val == "" then "legendaryos" else hostname_val
     cfg.user.username  = str::trim(tv(m.username_input))
     cfg.user.full_name = tv(m.fullname_input)
     cfg.user.password  = tv(m.password_input)
