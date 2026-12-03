@@ -14,5 +14,5 @@ mod config_io
 ;; Wersja rdzenia instalatora — pokazywana w obu interfejsach (ekran
 ;; powitalny / stopka), żeby GUI i TTY zawsze zgadzały się co do wersji.
 pub fn core_version() -> string is
-    return "0.2.0"
+    return util::core_version()
 end
