@@ -17,7 +17,7 @@ pub fn view_welcome(m: ui_state::Model) -> string is
         then "\n" + tui::colorize("Znaleziono konfigurację przerwanej instalacji — naciśnij l, aby ją wczytać.", "yellow") + "\n"
         else ""
     return ui_widgets::header(m) + "\n\n" +
-        tui::wrap_text("Ten kreator przeprowadzi Cię przez instalację HackerOS (Server Edition, TTY) na tym komputerze.",
+        tui::wrap_text("Ten kreator przeprowadzi Cię przez instalację LegendaryOS (atomowej Fedory, Server Edition, TTY) na tym komputerze.",
             if m.term_w - 6 >= 40 then m.term_w - 6 else 74) + "\n" +
         resume_line +
         tui::help_view(["enter", "l", "q"], ["dalej", "wczytaj zapisaną konfigurację", "wyjście"])
@@ -90,7 +90,7 @@ pub fn view_disk(m: ui_state::Model) -> string is
     if m.luks_on is
         out = out + ui_widgets::pw_line("Hasło szyfrowania", m.luks_pw, m.focus == 6, "min. 8 znaków") + "\n" +
             ui_widgets::pw_line("Powtórz hasło     ", m.luks_pw2, m.focus == 7, "powtórz") + "\n" +
-            tui::colorize("Powstanie niezaszyfrowana partycja /boot (1 GiB).", "8") + "\n"
+            tui::colorize("Powstanie niezaszyfrowana partycja /boot (1 GiB) — zawsze osobna.", "8") + "\n"
     end
     return out + ui_widgets::error_block(m) + "\n" +
         tui::help_view(["tab", "↑/↓", "spacja", "r", "enter", "esc"],
@@ -103,7 +103,7 @@ pub fn view_partitions(m: ui_state::Model) -> string is
         return out + tui::style_render(ui_widgets::error_style(), "Na dysku nie ma partycji. Utwórz je (np. cfdisk/parted) i wróć do tego kroku.") +
             ui_widgets::error_block(m) + "\n" + tui::help_view(["esc"], ["wstecz"])
     end
-    out = out + tui::colorize("Punkt montowania: /, /home, /boot, /boot/efi, swap — puste = nieużywana.", "8") + "\n\n"
+    out = out + tui::colorize("Punkt montowania: /, /boot (wymagana), /boot/efi (UEFI), /home, swap — puste = nieużywana.", "8") + "\n\n"
     let mut i: int = 0
     while i < m.parts.len() is
         let sel: bool = i == m.part_row
@@ -123,13 +123,13 @@ pub fn view_profile(m: ui_state::Model) -> string is
     let sel: int = tui::list_selected_index(m.profile_list)
     let mut out: string = ui_widgets::header(m) + "\n\n" + tui::list_view(m.profile_list) + "\n"
     if sel >= 0 && sel < ps.len() && ps[sel].packages.len() > 0 is
-        out = out + tui::colorize("Pakiety: " + str::join(ps[sel].packages, ", "), "8") + "\n"
+        out = out + tui::colorize("Pakiety (warstwa): " + str::join(ps[sel].packages, ", "), "8") + "\n"
     end
-    out = out + "\nNarzędzia programistyczne (opcjonalnie, wymagają sieci):\n" +
-        "  " + ui_widgets::check(m.hsharp_on) + " [h] kompilator H# " + plan::hsharp_version() + "\n" +
-        "  " + ui_widgets::check(m.bit_on) + " [b] menedżer pakietów bit " + plan::bit_version() + "\n"
+    out = out + "\nProfil to warstwa pakietów Fedory dokładana do niezmiennego obrazu (lpm install; do cofnięcia).\n" +
+        "\nNarzędzia /tools (opcjonalnie, wymagają sieci):\n" +
+        "  " + ui_widgets::check(m.tools_on) + " [t] po instalacji zaktualizuj obraz narzędzi (H#, bit, …)\n"
     return out + ui_widgets::error_block(m) + "\n" +
-        tui::help_view(["↑/↓", "h", "b", "enter", "esc"], ["profil", "H#", "bit", "dalej", "wstecz"])
+        tui::help_view(["↑/↓", "t", "enter", "esc"], ["profil", "narzędzia", "dalej", "wstecz"])
 end
 
 pub fn view_account(m: ui_state::Model) -> string is
