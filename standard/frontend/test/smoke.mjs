@@ -12,11 +12,11 @@ const steps = ['Witaj', 'Sieć', 'Dysk', 'Konto', 'Podsumowanie', 'Instalacja'].
 const choice = (code, label) => ({ code, label });
 const replies = {
   bootstrap: {
-    core_version: '0.2.0', uefi: true, default_hostname: 'hackeros', ram_mb: 8192, cpus: 4,
+    core_version: '0.4.0', uefi: true, default_hostname: 'legendaryos', ram_mb: 8192, cpus: 4,
     has_resume: false, steps,
     locales: [choice('pl_PL.UTF-8', 'Polski')], keyboards: [choice('pl', 'Polski')],
     timezones: [choice('Europe/Warsaw', 'Warszawa')],
-    gparted: false, alongside_min_mb: 20480, hsharp_version: 'test', bit_version: 'test',
+    gparted: false, alongside_min_mb: 20480, min_disk_gb: 20,
   },
   network_status: { online: true, wifi_available: false, mirrors: [] },
   list_disks: { disks: [] },
