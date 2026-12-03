@@ -53,7 +53,7 @@ export default function Network() {
         <Show when={cfg.mirror_id === 'custom'}>
           <Field
             label="Adres serwera"
-            placeholder="https://mirror.example.org/archlinux"
+            placeholder="https://mirror.example.org/fedora/linux"
             hint="Bez końcówki /$repo/os/$arch — instalator dopisze ją sam."
             value={cfg.mirror_url}
             onInput={(v) => setCfg('mirror_url', v)}
