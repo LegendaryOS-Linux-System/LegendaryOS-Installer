@@ -26,6 +26,14 @@ pub fn keyboard_labels() -> [string] is
     ]
 end
 
+;; Mapowanie kodu układu (XKB) na nazwę mapy konsoli Fedory (vconsole.conf KEYMAP).
+pub fn console_keymap(code: string) -> string is
+    if code == "pl" is return "pl2" end
+    if code == "pt" is return "pt-latin1" end
+    if code == "jp" is return "jp106" end
+    return code
+end
+
 pub fn timezone_codes() -> [string] is
     return [
         "UTC", "Europe/Warsaw", "Europe/London", "Europe/Berlin",
