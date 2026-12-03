@@ -20,8 +20,8 @@ export const defaultConfig = (): InstallConfig => ({
   enable_swap: true, swap_size_mb: 2048,
   luks: false, luks_password: '', luks_confirm: '',
   manual_parts: [],
-  profile: 'minimal', install_hsharp: false, install_bit: false,
-  hostname: 'hackeros', username: '', full_name: '',
+  profile: 'minimal', update_tools: false,
+  hostname: 'legendaryos', username: '', full_name: '',
   password: '', password_confirm: '', is_admin: true,
   root_password: '', root_confirm: '',
   accepted_summary: false, resume_available: false, resume: false,
@@ -39,7 +39,7 @@ export const [notice, setNotice] = createSignal('');
 export interface Boot {
   coreVersion: string; uefi: boolean; ramMb: number; cpus: number; hasResume: boolean;
   steps: StepMeta[]; locales: Choice[]; keyboards: Choice[]; timezones: Choice[];
-  gparted: boolean; alongsideMinMb: number; hsharpVersion: string; bitVersion: string;
+  gparted: boolean; alongsideMinMb: number; minDiskGb: number;
 }
 export const [boot, setBoot] = createSignal<Boot | null>(null);
 
@@ -102,9 +102,9 @@ export async function init(): Promise<void> {
     setBoot({
       coreVersion: b.core_version, uefi: b.uefi, ramMb: b.ram_mb, cpus: b.cpus, hasResume: b.has_resume,
       steps: b.steps, locales: b.locales, keyboards: b.keyboards, timezones: b.timezones,
-      gparted: b.gparted, alongsideMinMb: b.alongside_min_mb, hsharpVersion: b.hsharp_version, bitVersion: b.bit_version,
+      gparted: b.gparted, alongsideMinMb: b.alongside_min_mb, minDiskGb: b.min_disk_gb,
     });
-    setCfg('hostname', b.default_hostname || 'hackeros');
+    setCfg('hostname', b.default_hostname || 'legendaryos');
     setBooted(true);
   });
 }
@@ -343,7 +343,7 @@ export function startPolling(): void {
       if (++idleTicks > 20) {
         stopPolling();
         batch(() => {
-          setError('Wykonawca instalacji nie wystartował (brak pliku statusu). Sprawdź /var/log/hackeros-installer.log.');
+          setError('Wykonawca instalacji nie wystartował (brak pliku statusu). Sprawdź /var/log/legendaryos-installer.log.');
           setInstallOk(false);
           setStep(Step.Done);
         });
