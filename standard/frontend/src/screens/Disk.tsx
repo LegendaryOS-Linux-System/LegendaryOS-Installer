@@ -114,7 +114,7 @@ export default function Disk() {
             on={cfg.luks}
             onChange={(v) => setCfg('luks', v)}
             label="Zaszyfruj dysk (LUKS2)"
-            hint={cfg.partition_mode === 'manual' ? 'Partycja / zostanie zaszyfrowana; potrzebna osobna /boot.' : 'Powstanie niezaszyfrowana partycja /boot (1 GiB). Hasło będzie wymagane przy każdym starcie.'}
+            hint={cfg.partition_mode === 'manual' ? 'Partycja / zostanie zaszyfrowana; potrzebna osobna, niezaszyfrowana /boot.' : 'Powstanie niezaszyfrowana partycja /boot (1 GiB). Hasło będzie wymagane przy każdym starcie.'}
           />
           <Show when={cfg.luks}>
             <Field label="Hasło szyfrowania (min. 8 znaków)" type="password" value={cfg.luks_password} onInput={(v) => setCfg('luks_password', v)} />
