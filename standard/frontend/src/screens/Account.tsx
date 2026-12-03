@@ -9,7 +9,7 @@ export default function Account() {
         <Field
           label="Nazwa hosta"
           value={cfg.hostname}
-          placeholder="hackeros"
+          placeholder="legendaryos"
           onInput={(v) => setCfg('hostname', v)}
           error={cfg.hostname !== '' && !isSlug(cfg.hostname) ? 'Małe litery, cyfry, „-” i „_”; zacznij od litery.' : undefined}
         />
