@@ -12,13 +12,12 @@ mod network
 mod profiles
 mod locales
 mod frontend_embed
-mod hos_runner
 mod validate
 mod plan
 mod installer_run
 mod config_io
 
-;; ── Instalator HackerOS — Standard Edition (Silver 0.4) ───────────────
+;; ── Instalator LegendaryOS — Standard Edition (Silver 0.4) ───────────────
 ;;
 ;; Architektura 0.3: interfejs jest napisany w TypeScript + Solid.js
 ;; (frontend/src → esbuild → frontend/dist/app.js). Cały STAN kreatora żyje
@@ -26,7 +25,7 @@ mod config_io
 ;; BEZSTANOWĄ warstwą komend: każda komenda dostaje JSON, woła rdzeń
 ;; (pakiet `main`) i zwraca JSON. Typowany kontrakt: frontend/src/api.ts.
 ;;
-;;  * Instalacja biegnie w TLE (installer_run::start → hos_runner (--run-plan)); frontend
+;;  * Instalacja biegnie w TLE (installer_run::start → runner.sh); frontend
 ;;    odpytuje `poll_install` timerem — okno nigdy nie zamarza.
 ;;  * Hasła przechodzą przez most tylko w pamięci (start_install) i trafiają
 ;;    do pliku sekretów 0600, nigdy do planu ani logu.
@@ -86,8 +85,7 @@ fn cfg_from(raw: string) -> model::InstallConfig is
     cfg.luks_password = data::get_str(c, "luks_password")
     cfg.luks_confirm = data::get_str(c, "luks_confirm")
     cfg.profile = data::get_str(c, "profile")
-    cfg.install_hsharp = data::get_bool(c, "install_hsharp")
-    cfg.install_bit = data::get_bool(c, "install_bit")
+    cfg.update_tools = data::get_bool(c, "update_tools")
     cfg.hostname = str::trim(data::get_str(c, "hostname"))
     cfg.user.username = str::trim(data::get_str(c, "username"))
     cfg.user.full_name = data::get_str(c, "full_name")
@@ -138,8 +136,7 @@ fn cfg_obj(cfg: model::InstallConfig) -> string is
     o = data::set_int(o, "swap_size_mb", cfg.swap_size_mb)
     o = data::set_bool(o, "luks", cfg.luks)
     o = data::set_str(o, "profile", cfg.profile)
-    o = data::set_bool(o, "install_hsharp", cfg.install_hsharp)
-    o = data::set_bool(o, "install_bit", cfg.install_bit)
+    o = data::set_bool(o, "update_tools", cfg.update_tools)
     o = data::set_str(o, "hostname", cfg.hostname)
     o = data::set_str(o, "username", cfg.user.username)
     o = data::set_str(o, "full_name", cfg.user.full_name)
@@ -220,7 +217,7 @@ end
 
 fn cmd_bootstrap(args: string) -> string is
     let mut o: string = data::object()
-    o = data::set_str(o, "core_version", "0.2.0")
+    o = data::set_str(o, "core_version", util::core_version())
     o = data::set_bool(o, "uefi", system_scan::detect_uefi())
     o = data::set_str(o, "default_hostname", system_scan::default_hostname())
     o = data::set_int(o, "ram_mb", system_scan::ram_total_mb())
@@ -232,8 +229,7 @@ fn cmd_bootstrap(args: string) -> string is
     o = data::set_raw(o, "timezones", lbl(locales::timezone_codes(), locales::timezone_labels()))
     o = data::set_bool(o, "gparted", util::has_cmd("gparted"))
     o = data::set_int(o, "alongside_min_mb", validate::alongside_min_mb())
-    o = data::set_str(o, "hsharp_version", plan::hsharp_version())
-    o = data::set_str(o, "bit_version", plan::bit_version())
+    o = data::set_int(o, "min_disk_gb", system_scan::min_disk_gb())
     return o
 end
 
@@ -429,21 +425,21 @@ fn cmd_load_resume(args: string) -> string is
 end
 
 fn cmd_reboot(args: string) -> string is
-    process::run("reboot || systemctl reboot")
+    process::run("systemctl reboot || reboot || /sbin/reboot")
     return ok_obj()
 end
 
 ;; ── punkt wejścia ────────────────────────────────────────────────────
 
 ;; Font z polskimi znakami. Zwraca ścieżkę albo "" (wtedy Silver użyje fontu systemowego).
-;; Kolejność: HOS_INSTALLER_FONT → obok źródeł (dev) → instalacja pakietowa → typowe ścieżki
-;; DejaVu w dystrybucjach (Debian/Ubuntu, Fedora/Bazzite, Arch).
+;; Kolejność: LOS_INSTALLER_FONT → obok źródeł (dev) → instalacja pakietowa → typowe ścieżki
+;; DejaVu w dystrybucjach (Fedora, Debian/Ubuntu, Arch).
 fn find_font() -> string is
     let mut c: [string] = []
-    let e: string = env::get("HOS_INSTALLER_FONT")
+    let e: string = env::get("LOS_INSTALLER_FONT")
     if e != "" is c = array_push(c, e) end
     c = array_push(c, "frontend/fonts/DejaVuSans.ttf")
-    c = array_push(c, "/usr/share/hackeros-installer/fonts/DejaVuSans.ttf")
+    c = array_push(c, "/usr/share/legendaryos-installer/fonts/DejaVuSans.ttf")
     c = array_push(c, "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
     c = array_push(c, "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf")
     c = array_push(c, "/usr/share/fonts/dejavu/DejaVuSans.ttf")
@@ -458,11 +454,11 @@ end
 
 ;; Frontend jest wlinkowany statycznie (frontend_embed.h#: HTML + CSS + bundle JS),
 ;; więc binarka działa uruchomiona z dowolnego katalogu.
-;; Tryb deweloperski: HOS_INSTALLER_FRONTEND=<katalog z index.html, style.css, dist/app.js>
+;; Tryb deweloperski: LOS_INSTALLER_FRONTEND=<katalog z index.html, style.css, dist/app.js>
 ;; ładuje pliki z dysku zamiast wersji osadzonej (przydatne przy `npm run watch`).
 fn load_frontend(app: app::App) -> app::App is
     let mut a: app::App = app
-    let dir: string = env::get("HOS_INSTALLER_FRONTEND")
+    let dir: string = env::get("LOS_INSTALLER_FRONTEND")
     if dir != "" && fs::exists(dir + "/index.html") is
         a = app::load_html(a, dir + "/index.html")
         a = app::load_css(a, dir + "/style.css")
@@ -474,9 +470,7 @@ fn load_frontend(app: app::App) -> app::App is
 end
 
 fn main() is
-    ;; tryby --run-plan / --hos (wykonawca planu i pomocnicze polecenia) — bez interfejsu
-    if hos_runner::dispatch() is return end
-    let mut a: app::App = app::new("Instalator HackerOS", 960, 700)
+    let mut a: app::App = app::new("Instalator LegendaryOS", 960, 700)
     ;; font opcjonalny: bez pliku .ttf Silver używa domyślnego fontu systemowego
     let font: string = find_font()
     if font != "" is a = app::with_font(a, font, 16) end
@@ -504,8 +498,8 @@ fn main() is
     a = app::command(a, "reboot", cmd_reboot)
 
     ;; Bundle JS (esbuild, frontend/package.json) siedzi w index_html() jako inline <script>
-    ;; (osadzony) — w trybie HOS_INSTALLER_FRONTEND ładujemy go z dysku.
-    let dev_dir: string = env::get("HOS_INSTALLER_FRONTEND")
+    ;; (osadzony) — w trybie LOS_INSTALLER_FRONTEND ładujemy go z dysku.
+    let dev_dir: string = env::get("LOS_INSTALLER_FRONTEND")
     if dev_dir != "" && fs::exists(dev_dir + "/index.html") is
         a = app::load_js(a, [dev_dir + "/dist/app.js"])
     end
