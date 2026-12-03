@@ -43,7 +43,7 @@ export interface InstallConfig {
   enable_swap: boolean; swap_size_mb: number;
   luks: boolean; luks_password: string; luks_confirm: string;
   manual_parts: ManualPart[];
-  profile: string; install_hsharp: boolean; install_bit: boolean;
+  profile: string; update_tools: boolean;
   hostname: string; username: string; full_name: string;
   password: string; password_confirm: string; is_admin: boolean;
   root_password: string; root_confirm: string;
