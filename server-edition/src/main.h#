@@ -4,7 +4,7 @@ mod ui_state
 mod ui_update
 mod ui_view
 
-;; ── Instalator HackerOS — Server Edition (TTY, tui) ──────────────────
+;; ── Instalator LegendaryOS — Server Edition (TTY, tui) ──────────────────
 ;;
 ;; * Instalacja biegnie w TLE (installer_run::start → runner.sh); pętla
 ;;   `tui::run` dostaje co ~100 ms komunikat "tick" i odpytuje `poll()`,
