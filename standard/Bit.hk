@@ -1,8 +1,8 @@
 [package]
--> name        => hackeros-installer-standard
--> version     => 0.3.0
--> description => Graficzny instalator HackerOS (Standard Edition). Interfejs: TypeScript + Solid.js (esbuild), powłoka: Silver 0.4 + H#; cała logika instalacji pochodzi z pakietu `main` (patrz [layout] -> include).
--> authors     => ["HackerOS Team <hackeros068@gmail.com>"]
+-> name        => legendaryos-installer-standard
+-> version     => 0.4.0
+-> description => Graficzny instalator LegendaryOS — atomowej Fedory (Standard Edition). Interfejs: TypeScript + Solid.js (esbuild), powłoka: Silver 0.4 + H#; cała logika instalacji pochodzi z pakietu `main` (patrz [layout] -> include).
+-> authors     => ["LegendaryOS Team"]
 -> license     => GPL-3.0
 -> lang        => h#
 
@@ -17,7 +17,7 @@
 -> link => static
 
 [dependencies]
--> hackeros-installer-core => path ../main
+-> legendaryos-installer-core => path ../main
 -> silver => newest
 
 [default-build]
@@ -27,14 +27,14 @@
 -> run     => false
 
 [hooks]
--> pre-build => cd frontend && npm install --no-audit --no-fund && npm run build && cd .. && h# run ../tools/embed.h# frontend ..
+-> pre-build => cd frontend && npm install --no-audit --no-fund && npm run build && cd .. && h# run ../tools/embed.h# all ..
 
 [commands]
 -> dev
 --> run => bit run
 --> description => Uruchom instalator (GUI) w trybie podglądu
 -> frontend
---> run => cd frontend && npm install --no-audit --no-fund && npm run build && cd .. && h# run ../tools/embed.h# frontend ..
+--> run => cd frontend && npm install --no-audit --no-fund && npm run build && cd .. && h# run ../tools/embed.h# all ..
 --> description => Zbuduj interfejs (TypeScript + Solid → dist/app.js) i wlinkuj go statycznie (src/frontend_embed.h#)
 -> watch
 --> run => cd frontend && npm run watch
