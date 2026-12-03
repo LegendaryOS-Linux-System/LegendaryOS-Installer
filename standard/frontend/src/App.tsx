@@ -19,9 +19,9 @@ function Sidebar() {
   return (
     <aside class="sidebar">
       <div class="brand">
-        <div class="logo">H</div>
+        <div class="logo">L</div>
         <div>
-          <div class="brand-name">HackerOS</div>
+          <div class="brand-name">LegendaryOS</div>
           <div class="brand-sub">Instalator · Standard</div>
         </div>
       </div>
