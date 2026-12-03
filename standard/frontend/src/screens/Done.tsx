@@ -23,7 +23,7 @@ export default function Done() {
           </>
         }
       >
-        <Notice kind="ok">HackerOS został zainstalowany. Możesz uruchomić komputer ponownie.</Notice>
+        <Notice kind="ok">LegendaryOS został zainstalowany. Możesz uruchomić komputer ponownie.</Notice>
       </Show>
 
       <div class="results">
@@ -31,7 +31,7 @@ export default function Done() {
           {(s) => <div class={'result ' + s.status}><span>{(PREFIX[s.status] ?? '') + '  ' + s.label}</span></div>}
         </For>
       </div>
-      <p class="muted">Pełny log: {progress.log_path || '/var/log/hackeros-installer.log'}</p>
+      <p class="muted">Pełny log: {progress.log_path || '/var/log/legendaryos-installer.log'}</p>
       <Show when={progress.warnings > 0}>
         <p class="muted">Kroki oznaczone jako OSTRZEŻENIE były opcjonalne i nie powiodły się (np. brak sieci) — system jest zainstalowany.</p>
       </Show>
