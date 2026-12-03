@@ -1,8 +1,8 @@
 [package]
--> name        => hackeros-installer-core
--> version     => 0.2.0
--> description => Wspólna logika instalatora HackerOS (model danych, wykrywanie sprzętu i innych systemów, sieć, profile, plan partycjonowania z LUKS/dual-boot/ręcznym trybem, wykonawca instalacji w tle z prawdziwymi kodami wyjścia i wznawianiem) — bez żadnego interfejsu użytkownika. Używana przez `standard` (Silver, GUI) i `server-edition` (tui, TTY).
--> authors     => ["HackerOS Team <hackeros068@gmail.com>"]
+-> name        => legendaryos-installer-core
+-> version     => 0.4.0
+-> description => Wspólna logika LegendaryOS Installer — instalatora atomowej Fedory (model danych, wykrywanie sprzętu i innych systemów, sieć, profile jako warstwy lpm, plan: partycje z LUKS/dual-boot/ręcznym trybem, wdrożenie obrazu FastTree/composefs przez `lpm bootstrap`, GRUB/shim, wykonawca w tle z wznawianiem) — bez żadnego interfejsu użytkownika. Używana przez `standard` (Silver, GUI) i `server-edition` (tui, TTY).
+-> authors     => ["LegendaryOS Team"]
 -> license     => GPL-3.0
 -> lang        => h#
 
@@ -22,5 +22,5 @@
 
 [commands]
 -> test
---> run => h# test src/hos_runner_test.h#
---> description => Testy wykonawcy planu (src/hos_runner.h#)
+--> run => sh runtime/test/run.sh
+--> description => Testy wykonawcy planu (runtime/runner.sh) z atrapami poleceń
