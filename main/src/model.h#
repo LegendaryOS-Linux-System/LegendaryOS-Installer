@@ -86,8 +86,7 @@ pub struct Profile is
     pub id:          string
     pub label:       string
     pub description: string
-    pub image:       string
-    pub packages:    [string]
+    pub packages:    [string]   ;; pakiety Fedory dokładane jako warstwy (lpm install) — wymaga sieci
 end
 
 ;; ── Partycje ręczne ──────────────────────────────────────────────────
@@ -102,7 +101,7 @@ end
 pub struct UserAccount is
     pub username:  string
     pub full_name: string
-    pub password:  string   ;; jawne tylko w pamięci; na dysk trafia haszowane (hos_set_pw)
+    pub password:  string   ;; jawne tylko w pamięci; na dysk trafia haszowane (los_set_pw)
     pub is_admin:  bool
 end
 
@@ -133,8 +132,7 @@ pub struct InstallConfig is
     pub manual_parts:   [PartSpec]
 
     pub profile:         string
-    pub install_hsharp:  bool
-    pub install_bit:     bool
+    pub update_tools:    bool       ;; po instalacji: `lpm tools update` (świeższy obraz /tools; wymaga sieci)
 
     pub hostname:         string
     pub user:             UserAccount
@@ -143,7 +141,7 @@ pub struct InstallConfig is
     pub root_confirm:     string
 
     pub uefi:    bool
-    pub edition: string
+    pub edition: string     ;; "standard" (GUI) | "server" (TUI)
 
     pub accepted_summary: bool
     pub resume_available: bool
@@ -158,8 +156,8 @@ pub fn default_config(edition: string) -> InstallConfig is
         target_disk: "", partition_mode: "auto", filesystem: "ext4",
         enable_swap: true, swap_size_mb: 2048,
         luks: false, luks_password: "", luks_confirm: "", manual_parts: [],
-        profile: "minimal", install_hsharp: false, install_bit: false,
-        hostname: "hackeros", user: empty_user(), password_confirm: "",
+        profile: "minimal", update_tools: false,
+        hostname: "legendaryos", user: empty_user(), password_confirm: "",
         root_password: "", root_confirm: "",
         uefi: false, edition: edition,
         accepted_summary: false, resume_available: false, resume: false
