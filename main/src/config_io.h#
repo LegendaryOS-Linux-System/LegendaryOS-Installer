@@ -36,7 +36,7 @@ pub fn save_summary(cfg: model::InstallConfig, path: string) is
 end
 
 ;; ── Zapis do wznawiania (klucz=wartość, bez haseł) ───────────────────
-pub fn resume_path() -> string is return "/var/lib/hackeros-installer/resume.conf" end
+pub fn resume_path() -> string is return "/var/lib/legendaryos-installer/resume.conf" end
 
 pub fn has_resume_config() -> bool is return fs::exists(resume_path()) end
 
@@ -54,14 +54,14 @@ fn line(key: string, val: string) -> string is
 end
 
 pub fn save_resume(cfg: model::InstallConfig) is
-    fs::mkdir("/var/lib/hackeros-installer")
+    fs::mkdir("/var/lib/legendaryos-installer")
     let mut s: string = ""
     s = s + line("locale", cfg.locale) + line("keyboard", cfg.keyboard) + line("timezone", cfg.timezone)
     s = s + line("mirror_id", cfg.mirror_id) + line("mirror_url", cfg.mirror_url)
     s = s + line("target_disk", cfg.target_disk) + line("partition_mode", cfg.partition_mode)
     s = s + line("filesystem", cfg.filesystem) + line("enable_swap", b(cfg.enable_swap))
     s = s + line("swap_size_mb", to_string(cfg.swap_size_mb)) + line("luks", b(cfg.luks))
-    s = s + line("profile", cfg.profile) + line("install_hsharp", b(cfg.install_hsharp)) + line("install_bit", b(cfg.install_bit))
+    s = s + line("profile", cfg.profile) + line("update_tools", b(cfg.update_tools))
     s = s + line("hostname", cfg.hostname) + line("username", cfg.user.username)
     s = s + line("full_name", cfg.user.full_name) + line("is_admin", b(cfg.user.is_admin))
     let mut i: int = 0
@@ -106,8 +106,7 @@ pub fn load_resume(base: model::InstallConfig) -> model::InstallConfig is
     c.swap_size_mb = util::to_int_or(util::kv_get(t, "swap_size_mb"), c.swap_size_mb)
     c.luks = util::kv_get(t, "luks") == "1"
     if util::kv_get(t, "profile") != "" is c.profile = util::kv_get(t, "profile") end
-    c.install_hsharp = util::kv_get(t, "install_hsharp") == "1"
-    c.install_bit = util::kv_get(t, "install_bit") == "1"
+    c.update_tools = util::kv_get(t, "update_tools") == "1"
     if util::kv_get(t, "hostname") != "" is c.hostname = util::kv_get(t, "hostname") end
     c.user.username = util::kv_get(t, "username")
     c.user.full_name = util::kv_get(t, "full_name")
@@ -153,9 +152,9 @@ pub fn summary_lines(cfg: model::InstallConfig) -> [string] is
         end
     end
     lines.push("Szyfrowanie dysku: " + if cfg.luks then "LUKS2" else "wyłączone")
-    lines.push("Profil: " + cfg.profile)
-    if cfg.install_hsharp is lines.push("Narzędzia: kompilator H#") end
-    if cfg.install_bit is lines.push("Narzędzia: menedżer pakietów bit") end
+    lines.push("Profil (warstwy): " + cfg.profile)
+    if cfg.update_tools is lines.push("Narzędzia (/tools): aktualizacja do najnowszego obrazu po instalacji") end
+    lines.push("Układ: atomowy (obraz FastTree/composefs + dm-verity), /boot osobno")
     lines.push("Nazwa hosta: " + cfg.hostname)
     lines.push("Użytkownik: " + cfg.user.username +
         if cfg.user.is_admin then " (administrator)" else " (zwykły użytkownik)")
