@@ -1,8 +1,8 @@
 [package]
--> name        => hackeros-installer
--> version     => 0.3.0
--> description => Instalator HackerOS: rdzeń (main) + GUI Silver (standard) + TTY tui (server-edition)
--> authors     => ["HackerOS Team <hackeros068@gmail.com>"]
+-> name        => legendaryos-installer
+-> version     => 0.4.0
+-> description => LegendaryOS Installer (atomowa Fedora): rdzeń (main) + GUI Silver (standard) + TTY tui (server-edition)
+-> authors     => ["LegendaryOS Team"]
 -> license     => GPL-3.0
 
 [workspace]
@@ -11,11 +11,14 @@
 
 [commands]
 -> test-runner
---> run => cd main && h# test src/hos_runner_test.h#
---> description => Testy wykonawcy planu instalacji (H#: tests/runner_test.h#)
+--> run => sh main/runtime/test/run.sh
+--> description => Testy wykonawcy planu instalacji (main/runtime/runner.sh) z atrapami poleceń
+-> check
+--> run => h# check main/src/lib.h# && h# check standard/src/main.h# && h# check server-edition/src/main.h# && h# run tools/embed.h# all . --check
+--> description => Sprawdzenie typów H# we wszystkich pakietach i aktualności plików generowanych
 -> test-frontend
 --> run => cd standard/frontend && npm install --no-audit --no-fund && npm run typecheck && npm test
 --> description => Typy TypeScript + test dymny interfejsu Solid (jsdom)
 -> embed
---> run => h# run tools/embed.h# frontend .
---> description => Przegeneruj frontend_embed.h# (HTML+CSS+JS wlinkowane statycznie) — generator w H#: tools/embed.h#
+--> run => h# run tools/embed.h# all .
+--> description => Przegeneruj frontend_embed.h# i runner_embed.h# (HTML+CSS+JS oraz runner.sh wlinkowane statycznie) — generator w H#: tools/embed.h#
