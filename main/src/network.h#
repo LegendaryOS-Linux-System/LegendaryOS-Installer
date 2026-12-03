@@ -7,7 +7,7 @@ use "std -> fs"      from "fs"
 
 ;; ── Stan sieci ───────────────────────────────────────────────────────
 
-pub fn state_dir() -> string is return "/run/hackeros-installer" end
+pub fn state_dir() -> string is return "/run/legendaryos-installer" end
 
 ;; Jedno pytanie: czy jest Internet? ping do adresu IP (bez DNS) —
 ;; wystarczy, żeby odróżnić "kabel/Wi-Fi działa" od "offline".
@@ -30,7 +30,7 @@ end
 ;; ── Skan Wi-Fi ───────────────────────────────────────────────────────
 ;; `nmcli -t` rozdziela pola dwukropkiem, a dwukropek WEWNĄTRZ SSID
 ;; escapuje jako `\:` — zamieniamy go na znacznik na czas dzielenia.
-fn colon_marker() -> string is return "@@HOS-COLON@@" end
+fn colon_marker() -> string is return "@@LOS-COLON@@" end
 
 pub fn parse_wifi(raw: string) -> [model::WifiNet] is
     let lines: [string] = str::split(raw, "\n")
@@ -103,9 +103,9 @@ fn connect_result_file() -> string is return state_dir() + "/wifi.result" end
 pub fn connect_start(ssid: string, password: string) is
     fs::mkdir(state_dir())
     fs::remove(connect_result_file())
-    let pw_part: string = if password == "" then "" else " password \"$HOS_WIFI_PW\""
-    let inner: string = "nmcli -w 25 device wifi connect \"$HOS_WIFI_SSID\"" + pw_part + " 2>&1; echo \"__HOS_RC=$?\""
-    let cmd: string = "HOS_WIFI_SSID=" + util::sh_quote(ssid) + " HOS_WIFI_PW=" + util::sh_quote(password) +
+    let pw_part: string = if password == "" then "" else " password \"$LOS_WIFI_PW\""
+    let inner: string = "nmcli -w 25 device wifi connect \"$LOS_WIFI_SSID\"" + pw_part + " 2>&1; echo \"__LOS_RC=$?\""
+    let cmd: string = "LOS_WIFI_SSID=" + util::sh_quote(ssid) + " LOS_WIFI_PW=" + util::sh_quote(password) +
         " sh -c " + util::sh_quote(inner + " > " + connect_result_file() + ".tmp; mv " +
         connect_result_file() + ".tmp " + connect_result_file())
     process::spawn(cmd)
@@ -114,7 +114,7 @@ end
 pub fn connect_poll() -> string is
     if !fs::exists(connect_result_file()) is return "" end
     let raw: string = fs::read(connect_result_file())
-    let marker: string = "__HOS_RC="
+    let marker: string = "__LOS_RC="
     let at: int = str::index_of(raw, marker)
     if at < 0 is return "" end
     let code: string = str::trim(str::slice(raw, at + marker.len(), raw.len()))
@@ -128,17 +128,15 @@ pub fn connect_clear() is
 end
 
 ;; ── Serwery lustrzane pakietów ───────────────────────────────────────
-;; Lista wbudowana + opcjonalny plik /etc/hackeros-installer/mirrors.conf
-;; (linie: `id|etykieta|bazowy URL`). Bazowy URL BEZ końcówki
-;; /$repo/os/$arch — instalator dopisuje ją sam.
-pub fn mirrors_file() -> string is return "/etc/hackeros-installer/mirrors.conf" end
+;; Lista wbudowana + opcjonalny plik /etc/legendaryos-installer/mirrors.conf
+;; (linie: `id|etykieta|bazowy URL`). Bazowy URL to korzeń drzewa Fedory, np.
+;; https://mirror.example.org/fedora/linux (BEZ /releases/… i /updates/…) — instalator
+;; podmienia nim domyślny adres w repos.hk dla lpm (zapis w /state/etc/lpm/repos.hk).
+pub fn mirrors_file() -> string is return "/etc/legendaryos-installer/mirrors.conf" end
 
 pub fn mirrors() -> [model::Mirror] is
     let mut out: [model::Mirror] = []
-    out.push(model::Mirror { id: "default", label: "Domyślny (bez zmian w nowym systemie)", url: "" })
-    if util::has_cmd("reflector") is
-        out.push(model::Mirror { id: "auto", label: "Automatycznie — najszybsze serwery (reflector)", url: "" })
-    end
+    out.push(model::Mirror { id: "default", label: "Domyślny (oficjalne serwery Fedory przez metalink)", url: "" })
     if fs::exists(mirrors_file()) is
         let lines: [string] = str::split(fs::read(mirrors_file()), "\n")
         let mut i: int = 0
