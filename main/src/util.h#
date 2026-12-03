@@ -40,6 +40,9 @@ pub fn is_safe_token(s: string) -> bool is
     return true
 end
 
+;; Wersja rdzenia instalatora (jedno źródło prawdy dla GUI, TTY i lib.h#).
+pub fn core_version() -> string is return "0.4.0" end
+
 pub fn b2i(b: bool) -> int is
     if b is return 1 end
     return 0
@@ -56,7 +59,7 @@ pub struct RunOut is
 end
 
 pub fn run_rc(cmd: string) -> RunOut is
-    let marker: string = "__HOS_RC="
+    let marker: string = "__LOS_RC="
     let raw: string = process::run("( " + cmd + " ) 2>&1; echo \"" + marker + "$?\"")
     let at: int = str::index_of(raw, marker)
     if at < 0 is
