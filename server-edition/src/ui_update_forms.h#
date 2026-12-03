@@ -129,12 +129,8 @@ pub fn update_profile(m: ui_state::Model, msg: any) -> ui_state::Model is
     let mut n: ui_state::Model = m
     if tui::msg_is_key(msg, "esc") is return ui_nav::go_back(m) end
     if tui::msg_is_key(msg, "enter") is return ui_nav::try_advance(m) end
-    if tui::msg_is_key(msg, "h") is
-        n.hsharp_on = !m.hsharp_on
-        return n
-    end
-    if tui::msg_is_key(msg, "b") is
-        n.bit_on = !m.bit_on
+    if tui::msg_is_key(msg, "t") is
+        n.tools_on = !m.tools_on
         return n
     end
     n.profile_list = tui::list_update(m.profile_list, msg)
