@@ -99,15 +99,23 @@ fn gen_frontend(root: string) -> string is
         emit_fn("style_css", "Arkusz stylów interfejsu.", css)
 end
 
+;; Skrypt wykonawczy (POSIX sh) osadzany w binarce instalatora.
+fn gen_runner(root: string) -> string is
+    let sh: string = read_req(root + "/main/runtime/runner.sh")
+    let head: string = ";; WYGENEROWANE przez tools/embed.h# — nie edytuj ręcznie.\n" +
+        ";; Źródło: main/runtime/runner.sh\n\n"
+    return head + emit_fn("script", "Treść runner.sh (zapisywana na dysk i uruchamiana osobnym procesem).", sh)
+end
+
 ;; Zapisuje plik albo (check) porównuje z istniejącym. Zwraca true, gdy wszystko w porządku.
-fn apply(path: string, content: string, check: bool) -> bool is
+fn apply(path: string, content: string, check: bool, cmd_name: string) -> bool is
     if check is
         let cur: string = if fs::exists(path) then fs::read(path) else ""
         if cur == content is
             write(path + ": aktualny")
             return true
         end
-        write(path + ": NIEAKTUALNY — uruchom: h# run tools/embed.h# frontend")
+        write(path + ": NIEAKTUALNY — uruchom: h# run tools/embed.h# " + cmd_name)
         return false
     end
     fs::write(path, content)
@@ -127,13 +135,16 @@ fn main() is
         else is root = a[i] end
         i += 1
     end
-    if cmd != "frontend" is
-        write("użycie: h# run tools/embed.h# frontend [ROOT] [--check]")
+    if cmd != "frontend" && cmd != "runner" && cmd != "all" is
+        write("użycie: h# run tools/embed.h# frontend|runner|all [ROOT] [--check]")
         exit(2)
     end
     let mut ok: bool = true
-    if cmd == "frontend" is
-        if !apply(root + "/standard/src/frontend_embed.h#", gen_frontend(root), check) is ok = false end
+    if cmd == "frontend" || cmd == "all" is
+        if !apply(root + "/standard/src/frontend_embed.h#", gen_frontend(root), check, "frontend") is ok = false end
+    end
+    if cmd == "runner" || cmd == "all" is
+        if !apply(root + "/main/src/runner_embed.h#", gen_runner(root), check, "runner") is ok = false end
     end
     if !ok is exit(1) end
 end
