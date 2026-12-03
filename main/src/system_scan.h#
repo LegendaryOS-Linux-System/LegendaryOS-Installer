@@ -21,6 +21,8 @@ end
 ;; Obecność /sys/firmware/efi na żywym systemie/ISO oznacza start w
 ;; trybie UEFI — dokładnie tak samo sprawdzają to prawdziwe instalatory
 ;; (Calamares, Ubuntu's ubiquity, ...). Brak katalogu = BIOS/legacy.
+pub fn min_disk_gb() -> int is return 20 end
+
 pub fn detect_uefi() -> bool is
     return fs::exists("/sys/firmware/efi")
 end
@@ -28,10 +30,10 @@ end
 ;; ── Nazwa hosta domyślna ──────────────────────────────────────────────
 ;; Podpowiedź do pola "hostname" — jeśli obecny system live ma coś
 ;; sensowniejszego niż "localhost", startujemy od tego zamiast
-;; sztywnego "hackeros".
+;; sztywnego "legendaryos".
 pub fn default_hostname() -> string is
     let h: string = os::hostname()
-    if h == "" || h == "localhost" is return "hackeros" end
+    if h == "" || h == "localhost" || h.contains("live") || h.contains("localhost") is return "legendaryos" end
     return h
 end
 
