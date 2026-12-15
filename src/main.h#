@@ -1,1 +1,84 @@
+use "hlib -> gui"
+use "std -> env" from "env"
+use "std -> os"  from "os"
+mod model
+mod state
+mod ui
+mod screens
+mod wizard
+mod selftest
 
+;; ── LegendaryOS Installer ────────────────────────────────────────────────────
+;; Kreator: powitanie -> kontrola -> edycja -> branch -> dysk -> jezyk/czas -> konto -> podsumowanie -> instalacja.
+;; Instalacja = `bootc install to-disk` (Fedora atomic) + konfiguracja pierwszego startu (Lua).
+;;
+;; Interfejs to oficjalna biblioteka `gui` (bit.io) przez hlib: `use "hlib -> gui"` wprowadza jej API jako
+;; zwykle funkcje (`app_new`, `App_frame1`, `Element_...`). Petla jest ta, ktora opisuje dokumentacja hlib:
+;; zbuduj drzewo, oddaj je do App_frame1 (rysuje, czeka na zdarzenia, zwraca komunikaty), zareaguj na
+;; komunikaty i zbuduj nowe drzewo tylko gdy cos sie zmienilo.
+;;
+;; Zmienne srodowiskowe:
+;;   LEGENDARY_DRY_RUN=1    tylko wygeneruj skrypt (/tmp/legendaryos-install.sh), nie uruchamiaj go
+;;   LEGENDARY_SELFTEST=1   uruchom automatyczny test kreatora bez okna (patrz tests/run.sh)
+;;   GUI_BACKEND=headless   backend bez okna (testy / CI)
+
+const WIN_W: int = 940
+const WIN_H: int = 660
+const TICK_SLOW: int = 1000
+const TICK_BUSY: int = 300
+
+fn main() is
+    let s: state::St = state::st_new(os::is_root())
+    let app: App = app_new("LegendaryOS Installer", WIN_W, WIN_H)
+    let theme: Theme = theme_tokyo()
+    App_set_theme(app, theme)
+    Theme_free(theme)
+    App_set_css(app, ui::css())
+
+    if env::get_or("LEGENDARY_SELFTEST", "") == "1" is
+        let code: int = selftest::run(app, s)
+        App_free(app)
+        exit(code)
+    end
+
+    wizard::refresh_checks(app, s)
+    wizard::refresh_disks(s)
+
+    let mut tick: int = TICK_SLOW
+    App_set_tick(app, tick)
+    let mut root: Element = screens::build(app, s)
+    while App_running(app) && !s.quit is
+        let ms: List_Message = App_frame1(app, root)
+        let n: int = List_Message_len(ms)
+        let mut changed: bool = false
+        let mut i: int = 0
+        while i < n is
+            ;; List_Message_get daje POZYCZONY wskaznik do elementu listy - nie zwalniamy go osobno,
+            ;; List_Message_free(ms) ponizej zwalnia wszystkie naraz.
+            let m: Message = List_Message_get(ms, i)
+            let id: string = string_slice(Message_get_id(m), 0, string_len(Message_get_id(m)))
+            let text: string = string_slice(Message_get_text(m), 0, string_len(Message_get_text(m)))
+            let flag: bool = Message_get_flag(m)
+            if wizard::update(app, s, id, text, flag) is changed = true end
+            i += 1
+        end
+        List_Message_free(ms)
+        ;; w czasie instalacji czytamy log na biezaco i animujemy spinner
+        if s.busy is
+            s.log = model::read_log()
+            changed = true
+        end
+        let want: int = if s.busy then TICK_BUSY else TICK_SLOW
+        if want != tick is
+            tick = want
+            App_set_tick(app, tick)
+        end
+        if changed is
+            let fresh: Element = screens::build(app, s)
+            Element_free(root)
+            root = fresh
+        end
+    end
+    Element_free(root)
+    App_free(app)
+end
