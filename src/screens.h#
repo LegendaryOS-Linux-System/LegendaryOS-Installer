@@ -1,0 +1,305 @@
+use "hlib -> gui"
+mod model
+mod state
+mod ui
+
+;; ── Ekrany kreatora ──────────────────────────────────────────────────────────
+;; `build` sklada cale drzewo od zera po kazdej zmianie stanu (jak w aplikacji bit.io) - widoki tylko czytaja stan.
+
+fn step_title(s: state::St, i: int) -> string is
+    if i == 0 is return state::tr(s, "Witaj", "Welcome") end
+    if i == 1 is return state::tr(s, "Kontrola systemu", "System check") end
+    if i == 2 is return state::tr(s, "Edycja", "Edition") end
+    if i == 3 is return state::tr(s, "Srodowisko", "Desktop") end
+    if i == 4 is return state::tr(s, "Dysk", "Disk") end
+    if i == 5 is return state::tr(s, "Jezyk i czas", "Language & time") end
+    if i == 6 is return state::tr(s, "Konto", "Account") end
+    if i == 7 is return state::tr(s, "Podsumowanie", "Summary") end
+    return state::tr(s, "Instalacja", "Installation")
+end
+
+fn sidebar(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, ui::lbl_size("LegendaryOS", "", 22.0, true))
+    ui::add(k, ui::muted(state::tr(s, "Instalator 0.2", "Installer 0.2")))
+    if s.dry is ui::add(k, ui::note("DRY RUN", ui::c_warn())) end
+    ui::add(k, vspace(8.0))
+    let mut i: int = 0
+    while i < state::page_count() is
+        let on: bool = i == s.page
+        let done: bool = i < s.page
+        let mark: string = if done then "✓ " else if on then "▶ " else "· "
+        let t: Element = ui::lbl_size(mark + step_title(s, i), "", 14.0, on)
+        if on is
+            ui::set_fg(t, ui::c_accent())
+        end
+        if done is
+            ui::set_fg(t, ui::c_ok())
+        end
+        ui::add(k, t)
+        i += 1
+    end
+    ui::add(k, ui::filler())
+    let lang: List_Element = List_Element_new()
+    ui::add(lang, ui::chip("PL", "lang:pl", s.lang == "pl"))
+    ui::add(lang, ui::chip("EN", "lang:en", s.lang == "en"))
+    ui::add(k, ui::v_row(lang, 6.0))
+    let col: Element = ui::v_col(k, 8.0)
+    let c: Element = container(col)
+    Element_free(col)
+    Element_set_class(c, "side")
+    ui::set_pad(c, 18.0)
+    ui::set_w_px(c, 230.0)
+    ui::set_h_fill(c)
+    return c
+end
+
+;; Wiersz kontroli: etykieta + wynik (OK / uwaga / blad).
+fn check_row(label: string, ok: bool, warn: bool, detail: string) -> Element is
+    let r: List_Element = List_Element_new()
+    let a: Element = text(label)
+    ui::set_w_px(a, 200.0)
+    ui::add(r, a)
+    let t: Element = text(if ok then "✓ OK" else if warn then "! " + detail else "✗ " + detail)
+    if ok is
+        ui::set_fg(t, ui::c_ok())
+    else if warn is
+        ui::set_fg(t, ui::c_warn())
+    else is
+        ui::set_fg(t, ui::c_bad())
+    end
+    ui::set_w_fill(t)
+    ui::add(r, t)
+    return ui::v_row(r, 8.0)
+end
+
+fn page_welcome(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, ui::para(state::tr(s, "Witaj w instalatorze LegendaryOS - atomowej dystrybucji opartej na Fedorze (bootc).", "Welcome to the LegendaryOS installer - an atomic distribution based on Fedora (bootc)."), 15.0))
+    ui::add(k, ui::note(state::tr(s, "Instalacja nadpisze CALY wybrany dysk.", "The installation will overwrite the ENTIRE selected disk."), ui::c_warn()))
+    if !s.is_root && !s.dry is
+        ui::add(k, ui::note(state::tr(s, "Uruchom instalator jako root (sudo).", "Run the installer as root (sudo)."), ui::c_bad()))
+    end
+    ui::add(k, ui::muted(state::tr(s, "Kreator przeprowadzi Cie przez: kontrole systemu, wybor edycji i dysku, ustawienia jezyka i konta oraz instalacje.", "The wizard guides you through: system check, edition and disk, language and account settings, and the installation.")))
+    return ui::v_col(k, 14.0)
+end
+
+fn page_checks(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, check_row(state::tr(s, "Uprawnienia root", "Root privileges"), s.is_root, s.dry, state::tr(s, "uruchom przez sudo", "run with sudo")))
+    ui::add(k, check_row("bootc", s.has_bootc, s.dry, state::tr(s, "nie znaleziono", "not found")))
+    ui::add(k, check_row(state::tr(s, "Tryb rozruchu", "Boot mode"), s.uefi, true, state::tr(s, "BIOS (legacy) - zalecane UEFI", "BIOS (legacy) - UEFI recommended")))
+    ui::add(k, check_row(state::tr(s, "Pamiec RAM", "Memory"), s.ram_mb >= 2048, true, to_string(s.ram_mb) + " MB " + state::tr(s, "(zalecane >= 2048)", "(2048+ recommended)")))
+    ui::add(k, check_row(state::tr(s, "Siec (ghcr.io)", "Network (ghcr.io)"), s.net == 2, s.net != 3, if s.net == 1 then state::tr(s, "sprawdzam...", "checking...") else if s.net == 0 then "?" else state::tr(s, "brak polaczenia", "no connection")))
+    let b: string = state::checks_blocker(s)
+    if b != "" is ui::add(k, ui::note(b, ui::c_bad())) end
+    ui::add(k, ui::btn(state::tr(s, "Sprawdz ponownie", "Check again"), "recheck", "ghost", true))
+    return ui::v_col(k, 10.0)
+end
+
+;; Przycisk-wiersz z tytulem i opisem w jednym tekscie (przycisk przyjmuje tylko tekst).
+fn pick_row(label: string, id: string, on: bool, enabled: bool) -> Element is
+    let b: Element = ui::btn(label, id, if on then "row_on" else "row", enabled)
+    ui::set_w_fill(b)
+    return b
+end
+
+fn page_edition(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, ui::para(state::tr(s, "Wybierz edycje:", "Choose an edition:"), 15.0))
+    ui::add(k, pick_row("For-Desktops  -  " + state::tr(s, "srodowisko graficzne dla komputera", "graphical desktop environment"), "ed:For-Desktops", s.edition == "For-Desktops", true))
+    ui::add(k, pick_row("For-Servers  -  " + state::tr(s, "bez srodowiska graficznego", "no graphical environment"), "ed:For-Servers", s.edition == "For-Servers", true))
+    ui::add(k, ui::muted(state::tr(s, "For-Phones instaluje sie jako obraz GSI (.img) - uzyj LegendaryOS Media Writer.", "For-Phones is installed as a GSI image (.img) - use LegendaryOS Media Writer.")))
+    return ui::v_col(k, 10.0)
+end
+
+fn page_branch(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    if s.edition == "For-Desktops" is
+        ui::add(k, ui::para(state::tr(s, "Wybierz branch srodowiska:", "Choose a desktop branch:"), 15.0))
+        ui::add(k, pick_row("Classic  -  KDE / PxDE (pixel-art)", "br:Classic", s.branch == "Classic", true))
+        ui::add(k, pick_row("Blue-Environment  -  Blue Environment", "br:Blue-Environment", s.branch == "Blue-Environment", true))
+    else is
+        ui::add(k, ui::note(state::tr(s, "Edycja serwerowa nie ma srodowiska graficznego - ten krok mozna pominac.", "The server edition has no graphical environment - you can skip this step."), ui::c_accent()))
+    end
+    return ui::v_col(k, 10.0)
+end
+
+fn page_disk(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, ui::para(state::tr(s, "Wybierz dysk docelowy (zostanie wyczyszczony):", "Choose the target disk (it will be erased):"), 15.0))
+    if s.disks.len() == 0 is
+        ui::add(k, ui::note(state::tr(s, "Nie znaleziono zadnego dysku.", "No disk was found."), ui::c_bad()))
+    end
+    let mut i: int = 0
+    while i < s.disks.len() is
+        let d: model::Disk = s.disks[i]
+        let running: bool = model::is_running_system(d)
+        let mut label: string = model::disk_label(d)
+        if running is label = label + "   (" + state::tr(s, "dzialajacy system", "running system") + ")" end
+        ui::add(k, pick_row(label, "disk:" + d.dev, s.disk_dev == d.dev, !running))
+        if d.mounts != "" && !running is
+            ui::add(k, ui::muted(state::tr(s, "   zamontowane: ", "   mounted: ") + d.mounts))
+        end
+        i += 1
+    end
+    ui::add(k, ui::btn(state::tr(s, "Odswiez liste", "Refresh list"), "disks_refresh", "ghost", true))
+    return ui::v_col(k, 8.0)
+end
+
+fn labeled(label: string, w: Element) -> Element is
+    let r: List_Element = List_Element_new()
+    let a: Element = text(label)
+    ui::set_w_px(a, 190.0)
+    ui::add(r, a)
+    ui::add(r, w)
+    return ui::v_row(r, 10.0)
+end
+
+fn page_system(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, ui::para(state::tr(s, "Ustaw jezyk systemu, uklad klawiatury i strefe czasowa:", "Set the system language, keyboard layout and time zone:"), 15.0))
+    ui::add(k, labeled(state::tr(s, "Jezyk systemu", "System language"), ui::picker(model::locales(), s.locale, "locale", 260.0)))
+    ui::add(k, labeled(state::tr(s, "Uklad klawiatury", "Keyboard layout"), ui::picker(model::keymaps(), s.keymap, "keymap", 260.0)))
+    ui::add(k, labeled(state::tr(s, "Strefa czasowa", "Time zone"), ui::picker(model::timezones(), s.tz, "tz", 260.0)))
+    return ui::v_col(k, 12.0)
+end
+
+fn strength_text(s: state::St, score: int) -> string is
+    if score <= 1 is return state::tr(s, "slabe", "weak") end
+    if score == 2 is return state::tr(s, "srednie", "fair") end
+    if score == 3 is return state::tr(s, "dobre", "good") end
+    return state::tr(s, "mocne", "strong")
+end
+
+fn page_account(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, labeled(state::tr(s, "Nazwa uzytkownika", "Username"), ui::input("np. jan", s.user, "user", false)))
+    ui::add(k, labeled(state::tr(s, "Nazwa komputera", "Computer name"), ui::input("legendaryos", s.host, "host", false)))
+    ui::add(k, labeled(state::tr(s, "Haslo", "Password"), ui::input("", s.pw1, "pw1", !s.show_pw)))
+    ui::add(k, labeled(state::tr(s, "Powtorz haslo", "Repeat password"), ui::input("", s.pw2, "pw2", !s.show_pw)))
+    let tg: Element = toggler(state::tr(s, "Pokaz haslo", "Show password"), s.show_pw)
+    Element_set_id(tg, "showpw")
+    Element_set_msg(tg, "showpw")
+    ui::add(k, tg)
+    if s.pw1 != "" is
+        let sc: int = model::password_score(s.pw1)
+        let col: int = if sc <= 1 then ui::c_bad() else if sc == 2 then ui::c_warn() else ui::c_ok()
+        ui::add(k, ui::note(state::tr(s, "Sila hasla: ", "Password strength: ") + strength_text(s, sc), col))
+    end
+    ui::add(k, ui::check(state::tr(s, "Uzytkownik jest administratorem (sudo)", "User is an administrator (sudo)"), s.admin, "admin"))
+    ui::add(k, ui::check(state::tr(s, "Wlacz serwer SSH", "Enable the SSH server"), s.ssh, "ssh"))
+    if s.edition == "For-Desktops" is
+        ui::add(k, ui::check(state::tr(s, "Automatyczne logowanie", "Automatic login"), s.autologin, "autologin"))
+    end
+    return ui::v_col(k, 10.0)
+end
+
+fn page_summary(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    let rows: List_Element = List_Element_new()
+    ui::add(rows, ui::kv(state::tr(s, "Edycja", "Edition"), s.edition))
+    ui::add(rows, ui::kv(state::tr(s, "Branch", "Branch"), if s.edition == "For-Desktops" then s.branch else "-"))
+    ui::add(rows, ui::kv(state::tr(s, "Dysk", "Disk"), s.disk_dev))
+    ui::add(rows, ui::kv(state::tr(s, "Jezyk / klawiatura", "Language / keyboard"), s.locale + " / " + s.keymap))
+    ui::add(rows, ui::kv(state::tr(s, "Strefa czasowa", "Time zone"), s.tz))
+    ui::add(rows, ui::kv(state::tr(s, "Konto", "Account"), s.user + "@" + s.host))
+    ui::add(rows, ui::kv(state::tr(s, "Uprawnienia", "Privileges"), (if s.admin then "sudo" else "-") + (if s.ssh then ", SSH" else "") + (if s.autologin then ", autologin" else "")))
+    ui::add(rows, ui::kv(state::tr(s, "Obraz", "Image"), model::image_ref(s.edition, s.branch)))
+    ui::add(k, ui::panel(state::tr(s, "Podsumowanie", "Summary"), ui::v_col(rows, 6.0)))
+    ui::add(k, ui::check(state::tr(s, "Rozumiem, ze wszystkie dane na dysku zostana skasowane", "I understand that all data on the disk will be erased"), s.agree, "agree"))
+    return ui::v_col(k, 14.0)
+end
+
+;; Ostatnie `n` wierszy logu.
+fn log_tail(log: string, n: int) -> string is
+    let lines: [string] = string_split(log, "\n")
+    let mut start: int = lines.len() - n
+    if start < 0 is start = 0 end
+    let mut out: string = ""
+    let mut i: int = start
+    while i < lines.len() is
+        if i > start is out = out + "\n" end
+        out = out + lines[i]
+        i += 1
+    end
+    return out
+end
+
+fn page_install(s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    let step: int = model::log_step(s.log)
+    if s.busy is
+        let h: List_Element = List_Element_new()
+        ui::add(h, spinner((time_ms() % 1200) / 1200.0, 22.0, ui::c_accent()))
+        ui::add(h, ui::para(state::tr(s, "Instalowanie... to potrwa kilka minut. Nie wylaczaj komputera.", "Installing... this will take a few minutes. Do not power off."), 15.0))
+        ui::add(k, ui::v_row(h, 10.0))
+        ui::add(k, ui::progress_bar(step * 100 / model::STEPS_TOTAL))
+        ui::add(k, ui::muted(state::tr(s, "Krok ", "Step ") + to_string(step) + " / " + to_string(model::STEPS_TOTAL)))
+    else if s.ok is
+        ui::add(k, ui::progress_bar(99))
+        ui::add(k, ui::note(state::tr(s, "Instalacja zakonczona. Mozesz zrestartowac komputer.", "Installation finished. You can restart the computer."), ui::c_ok()))
+    else is
+        ui::add(k, ui::note(state::tr(s, "Instalacja nie powiodla sie. Sprawdz log ponizej.", "The installation failed. See the log below."), ui::c_bad()))
+    end
+    let lg: Element = text(log_tail(s.log, 22))
+    ui::set_size(lg, 12.0)
+    ui::set_w_fill(lg)
+    let sc: Element = scrollable(lg)
+    Element_free(lg)
+    Element_set_id(sc, "log")
+    ui::set_w_fill(sc)
+    ui::set_h_px(sc, 260.0)
+    ui::add(k, sc)
+    ui::add(k, ui::muted(state::tr(s, "Pelny log: ", "Full log: ") + model::LOG_PATH))
+    return ui::v_col(k, 10.0)
+end
+
+fn nav(s: state::St) -> Element is
+    let r: List_Element = List_Element_new()
+    ui::add(r, ui::filler_w())
+    let last: int = state::p_install()
+    if s.page == last is
+        if !s.busy is
+            if s.ok is ui::add(r, ui::btn(state::tr(s, "Restart", "Restart"), "reboot", "primary", !s.dry)) end
+            ui::add(r, ui::btn(state::tr(s, "Zamknij", "Close"), "quit", "ghost", true))
+        end
+    else is
+        if s.page > 0 is ui::add(r, ui::btn(state::tr(s, "Wstecz", "Back"), "back", "ghost", true)) end
+        if s.page == state::p_summary() is
+            ui::add(r, ui::btn(state::tr(s, "Zainstaluj", "Install"), "install", "danger", s.agree))
+        else is
+            ui::add(r, ui::btn(state::tr(s, "Dalej", "Next"), "next", "primary", true))
+        end
+    end
+    return ui::v_row(r, 10.0)
+end
+
+pub fn build(app: App, s: state::St) -> Element is
+    let k: List_Element = List_Element_new()
+    ui::add(k, ui::lbl_size(step_title(s, s.page), "heading", 24.0, true))
+    ui::add(k, ui::muted(state::tr(s, "Krok ", "Step ") + to_string(s.page + 1) + " / " + to_string(state::page_count())))
+    ui::add(k, rule())
+    let body: Element = if s.page == 0 then page_welcome(s) else if s.page == 1 then page_checks(s) else if s.page == 2 then page_edition(s) else if s.page == 3 then page_branch(s) else if s.page == 4 then page_disk(s) else if s.page == 5 then page_system(s) else if s.page == 6 then page_account(s) else if s.page == 7 then page_summary(s) else page_install(s)
+    let sc: Element = scrollable(body)
+    Element_free(body)
+    Element_set_id(sc, "page")
+    ui::set_w_fill(sc)
+    ui::set_h_fill(sc)
+    ui::add(k, sc)
+    if s.err != "" is ui::add(k, ui::note(s.err, ui::c_bad())) end
+    ui::add(k, nav(s))
+    let col: Element = ui::v_col(k, 12.0)
+    let content: Element = container(col)
+    Element_free(col)
+    ui::set_pad(content, 24.0)
+    ui::set_w_fill(content)
+    ui::set_h_fill(content)
+    let all: List_Element = List_Element_new()
+    ui::add(all, sidebar(s))
+    ui::add(all, content)
+    let root: Element = ui::v_row(all, 0.0)
+    ui::set_w_fill(root)
+    ui::set_h_fill(root)
+    return root
+end
