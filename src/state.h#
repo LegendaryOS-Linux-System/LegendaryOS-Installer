@@ -1,0 +1,93 @@
+mod model
+
+;; ── Stan kreatora ────────────────────────────────────────────────────────────
+;; Jedna mutowalna struktura (struktury H# sa referencjami). main.h# zmienia ja w `update`,
+;; screens.h# tylko ja czyta.
+
+pub fn p_welcome() -> int is return 0 end
+pub fn p_checks()  -> int is return 1 end
+pub fn p_edition() -> int is return 2 end
+pub fn p_branch()  -> int is return 3 end
+pub fn p_disk()    -> int is return 4 end
+pub fn p_system()  -> int is return 5 end
+pub fn p_account() -> int is return 6 end
+pub fn p_summary() -> int is return 7 end
+pub fn p_install() -> int is return 8 end
+pub fn page_count() -> int is return 9 end
+
+pub struct St is
+    pub page:       int
+    pub lang:       string      ;; pl | en
+    pub edition:    string
+    pub branch:     string
+    pub disks:      [model::Disk]
+    pub disk_dev:   string
+    pub locale:     string
+    pub keymap:     string
+    pub tz:         string
+    pub user:       string
+    pub host:       string
+    pub pw1:        string
+    pub pw2:        string
+    pub show_pw:    bool
+    pub admin:      bool
+    pub ssh:        bool
+    pub autologin:  bool
+    pub agree:      bool
+    pub err:        string
+    pub busy:       bool
+    pub ok:         bool
+    pub log:        string
+    pub is_root:    bool
+    pub uefi:       bool
+    pub ram_mb:     int
+    pub has_bootc:  bool
+    pub net:        int          ;; 0 nieznane, 1 sprawdzam, 2 jest, 3 brak
+    pub dry:        bool
+    pub quit:       bool
+end
+
+pub fn st_new(is_root: bool) -> St is
+    return St {
+        page: 0, lang: "pl", edition: "For-Desktops", branch: "Classic",
+        disks: [], disk_dev: "", locale: "pl_PL.UTF-8", keymap: "pl", tz: "Europe/Warsaw",
+        user: "", host: "legendaryos", pw1: "", pw2: "", show_pw: false,
+        admin: true, ssh: false, autologin: false, agree: false, err: "",
+        busy: false, ok: false, log: "", is_root: is_root, uefi: false, ram_mb: 0,
+        has_bootc: false, net: 0, dry: model::is_dry(), quit: false
+    }
+end
+
+;; Tlumaczenie: tr(s, "po polsku", "in English")
+pub fn tr(s: St, pl: string, en: string) -> string is
+    if s.lang == "en" is return en end
+    return pl
+end
+
+;; Co blokuje przejscie dalej z ekranu kontroli (pusty tekst = nic).
+pub fn checks_blocker(s: St) -> string is
+    if !s.is_root && !s.dry is return tr(s, "Uruchom instalator jako root (sudo).", "Run the installer as root (sudo).") end
+    if !s.has_bootc && !s.dry is return tr(s, "Brak narzedzia bootc - zainstaluj je lub uruchom z obrazu live.", "bootc is missing - install it or boot the live image.") end
+    return ""
+end
+
+;; Pelna walidacja przed instalacja (to samo sprawdza kazdy ekran osobno, ale tu - na koniec).
+pub fn validate_all(s: St) -> string is
+    let b: string = checks_blocker(s)
+    if b != "" is return b end
+    if !model::in_list(model::editions(), s.edition) is return "edition" end
+    if !model::in_list(model::branches(), s.branch) is return "branch" end
+    let di: int = model::find_disk(s.disks, s.disk_dev)
+    if di < 0 is return tr(s, "Wybierz dysk.", "Pick a disk.") end
+    if model::is_running_system(s.disks[di]) is return tr(s, "Ten dysk zawiera dzialajacy system.", "This disk holds the running system.") end
+    if !model::in_list(model::locales(), s.locale) is return "locale" end
+    if !model::in_list(model::keymaps(), s.keymap) is return "keymap" end
+    if !model::in_list(model::timezones(), s.tz) is return "timezone" end
+    if !model::valid_user(s.user) is return tr(s, "Niepoprawna nazwa uzytkownika (male litery, cyfry, _ i -, start od litery).", "Invalid username (lowercase letters, digits, _ and -, must start with a letter).") end
+    if model::reserved_user(s.user) is return tr(s, "Ta nazwa uzytkownika jest zarezerwowana.", "This username is reserved.") end
+    if !model::valid_host(s.host) is return tr(s, "Niepoprawna nazwa komputera.", "Invalid computer name.") end
+    if s.pw1.len() < 8 is return tr(s, "Haslo musi miec min. 8 znakow.", "The password must have at least 8 characters.") end
+    if s.pw1 != s.pw2 is return tr(s, "Hasla sie nie zgadzaja.", "Passwords do not match.") end
+    if !s.agree is return tr(s, "Potwierdz skasowanie dysku.", "Confirm that the disk will be erased.") end
+    return ""
+end
