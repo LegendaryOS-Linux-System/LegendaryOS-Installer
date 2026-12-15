@@ -1,0 +1,292 @@
+use "hlib -> gui"
+
+;; ── Klocki interfejsu ────────────────────────────────────────────────────────
+;; Wszystko przez oficjalne API hlib biblioteki `gui` (`text`, `row`, `Element_set_class`, `Style_set_*`).
+;; Zasada wlasnosci: wywolanie, ktore bierze wartosc, KLONUJE ja - uchwyt, ktory przekazalismy, nadal jest
+;; nasz i trzeba go zwolnic. Dlatego `add` / `v_row` / `v_col` zwalniaja to, co zuzyly.
+
+pub fn rgb(r: int, g: int, b: int) -> int is
+    return r * 16777216 + g * 65536 + b * 256 + 255
+end
+
+pub fn rgba(r: int, g: int, b: int, a: int) -> int is
+    return r * 16777216 + g * 65536 + b * 256 + a
+end
+
+pub fn c_accent() -> int is return rgb(139, 92, 246) end
+pub fn c_ok()     -> int is return rgb(34, 160, 90) end
+pub fn c_warn()   -> int is return rgb(217, 119, 6) end
+pub fn c_bad()    -> int is return rgb(220, 60, 60) end
+
+fn css_rule(sel: string, body: string) -> string is
+    return sel + " " + "\{" + " " + body + " " + "}" + "\n"
+end
+
+pub fn css() -> string is
+    let mut c: string = ""
+    c = c + css_rule("button.primary", "background: linear-gradient(90deg, #8b5cf6, #ec4899); border-radius: 10px; padding: 10px 22px;")
+    c = c + css_rule("button.danger", "border-radius: 10px; padding: 10px 22px;")
+    c = c + css_rule("button.ghost", "border-radius: 10px; padding: 10px 22px;")
+    c = c + css_rule("button.chip", "border-radius: 999px; padding: 6px 16px; font-size: 14px;")
+    c = c + css_rule("button.chip_on", "background: linear-gradient(90deg, #8b5cf6, #ec4899); color: #ffffff; border-width: 0px; border-radius: 999px; padding: 6px 16px; font-size: 14px;")
+    c = c + css_rule("button.row", "border-radius: 10px; padding: 10px 14px; background: rgba(127,127,127,0.10); border: 1px solid rgba(127,127,127,0.22); font-weight: 400;")
+    c = c + css_rule("button.row:hover", "background: rgba(139,92,246,0.18);")
+    c = c + css_rule("button.row_on", "border-radius: 10px; padding: 10px 14px; background: rgba(139,92,246,0.28); border: 1px solid rgba(139,92,246,0.70);")
+    c = c + css_rule("container.card", "border-radius: 14px;")
+    c = c + css_rule("container.side", "background: rgba(127,127,127,0.09);")
+    c = c + css_rule("container.pill", "border-radius: 999px; padding: 2px 10px;")
+    c = c + css_rule("container.track", "background: rgba(127,127,127,0.22); border-radius: 8px;")
+    c = c + css_rule("container.fillbar", "background: linear-gradient(90deg, #8b5cf6, #ec4899); border-radius: 8px;")
+    return c
+end
+
+;; ── Wlasnosc ─────────────────────────────────────────────────────────────────
+
+pub fn add(kids: List_Element, e: Element) is
+    List_Element_push(kids, e)
+    Element_free(e)
+end
+
+fn gap_of(e: Element, g: f64) is
+    if g > 0.0 is Style_set_gap(Element_get_st(e), g) end
+end
+
+pub fn v_row(kids: List_Element, gap: f64) -> Element is
+    let e: Element = row(kids)
+    List_Element_free(kids)
+    gap_of(e, gap)
+    return e
+end
+
+pub fn v_col(kids: List_Element, gap: f64) -> Element is
+    let e: Element = column(kids)
+    List_Element_free(kids)
+    gap_of(e, gap)
+    return e
+end
+
+;; ── Styl "w miejscu" ─────────────────────────────────────────────────────────
+
+pub fn set_pad(e: Element, p: f64) is
+    let st: Style = Element_get_st(e)
+    Style_set_pt(st, p)
+    Style_set_pr(st, p)
+    Style_set_pb(st, p)
+    Style_set_pl(st, p)
+end
+
+pub fn set_pad_xy(e: Element, x: f64, y: f64) is
+    let st: Style = Element_get_st(e)
+    Style_set_pt(st, y)
+    Style_set_pb(st, y)
+    Style_set_pl(st, x)
+    Style_set_pr(st, x)
+end
+
+pub fn set_w_fill(e: Element) is
+    let l: Length = fill()
+    Style_set_w(Element_get_st(e), l)
+    Length_free(l)
+end
+
+pub fn set_h_fill(e: Element) is
+    let l: Length = fill()
+    Style_set_h(Element_get_st(e), l)
+    Length_free(l)
+end
+
+pub fn set_w_px(e: Element, w: f64) is
+    let l: Length = fixed(w)
+    Style_set_w(Element_get_st(e), l)
+    Length_free(l)
+end
+
+pub fn set_h_px(e: Element, h: f64) is
+    let l: Length = fixed(h)
+    Style_set_h(Element_get_st(e), l)
+    Length_free(l)
+end
+
+pub fn set_w_portion(e: Element, n: f64) is
+    let l: Length = portion(n)
+    Style_set_w(Element_get_st(e), l)
+    Length_free(l)
+end
+
+pub fn set_bg(e: Element, c: int) is
+    Style_set_bg(Element_get_st(e), c)
+end
+
+pub fn set_fg(e: Element, c: int) is
+    Style_set_fg(Element_get_st(e), c)
+end
+
+pub fn set_size(e: Element, s: f64) is
+    Style_set_size(Element_get_st(e), s)
+end
+
+pub fn set_bold(e: Element) is
+    Style_set_weight(Element_get_st(e), 1)
+end
+
+pub fn set_radius(e: Element, r: f64) is
+    Style_set_radius(Element_get_st(e), r)
+end
+
+;; ── Tekst i przyciski ────────────────────────────────────────────────────────
+
+pub fn lbl(s: string, class: string) -> Element is
+    let e: Element = text(s)
+    if class != "" is Element_set_class(e, class) end
+    return e
+end
+
+pub fn lbl_size(s: string, class: string, size: f64, bold: bool) -> Element is
+    let e: Element = lbl(s, class)
+    set_size(e, size)
+    if bold is set_bold(e) end
+    return e
+end
+
+pub fn muted(s: string) -> Element is
+    let e: Element = lbl(s, "muted")
+    set_w_fill(e)
+    return e
+end
+
+pub fn para(s: string, size: f64) -> Element is
+    let e: Element = text(s)
+    set_size(e, size)
+    set_w_fill(e)
+    return e
+end
+
+;; Przycisk: komunikat `id`, klasa (primary | ghost | danger | chip | chip_on | row | row_on | ""), `enabled`.
+pub fn btn(label: string, id: string, class: string, enabled: bool) -> Element is
+    let b: Element = button(label)
+    Element_set_id(b, id)
+    Element_set_msg(b, id)
+    if class != "" is Element_set_class(b, class) end
+    if !enabled is Element_set_disabled(b, true) end
+    return b
+end
+
+;; Przycisk-wybor: zaznaczony = chip_on.
+pub fn chip(label: string, id: string, on: bool) -> Element is
+    return btn(label, id, if on then "chip_on" else "chip", true)
+end
+
+pub fn note(s: string, color: int) -> Element is
+    let t: Element = text(s)
+    set_size(t, 13.0)
+    set_fg(t, color)
+    set_w_fill(t)
+    let c: Element = container(t)
+    Element_free(t)
+    set_bg(c, (color / 256) * 256 + 28)
+    set_radius(c, 8.0)
+    set_pad_xy(c, 12.0, 8.0)
+    set_w_fill(c)
+    return c
+end
+
+;; Rama z naglowkiem.
+pub fn panel(heading_text: string, body: Element) -> Element is
+    let k: List_Element = List_Element_new()
+    add(k, lbl_size(heading_text, "", 15.0, true))
+    add(k, body)
+    let col: Element = v_col(k, 10.0)
+    let c: Element = container(col)
+    Element_free(col)
+    Element_set_class(c, "card")
+    set_pad(c, 14.0)
+    set_w_fill(c)
+    return c
+end
+
+;; Etykieta + wartosc w jednym wierszu.
+pub fn kv(label: string, value: string) -> Element is
+    let r: List_Element = List_Element_new()
+    let a: Element = muted(label)
+    set_w_px(a, 130.0)
+    add(r, a)
+    let b: Element = text(value)
+    set_w_fill(b)
+    add(r, b)
+    return v_row(r, 8.0)
+end
+
+;; Pole tekstowe z id (potrzebne, zeby fokus przezyl przebudowe drzewa).
+pub fn input(placeholder: string, value: string, id: string, secret: bool) -> Element is
+    let e: Element = text_input(placeholder, value)
+    Element_set_id(e, id)
+    Element_set_msg(e, id)
+    if secret is Element_set_secret(e, true) end
+    set_w_fill(e)
+    return e
+end
+
+pub fn picker(options: [string], selected: string, id: string, width: f64) -> Element is
+    let opts: List_Str = List_Str_new()
+    let mut i: int = 0
+    while i < options.len() is
+        List_Str_push(opts, options[i])
+        i += 1
+    end
+    let p: Element = pick_list(opts, selected)
+    List_Str_free(opts)
+    Element_set_id(p, id)
+    Element_set_msg(p, id)
+    if width > 0.0 is set_w_px(p, width) end
+    return p
+end
+
+pub fn check(label: string, on: bool, id: string) -> Element is
+    let c: Element = checkbox(label, on)
+    Element_set_id(c, id)
+    Element_set_msg(c, id)
+    return c
+end
+
+;; Pusty, rozciagliwy element (wypycha kolejne w dol / w prawo).
+pub fn filler() -> Element is
+    let e: Element = space()
+    set_w_fill(e)
+    set_h_fill(e)
+    return e
+end
+
+;; Pasek postepu: dwa kontenery o szerokosciach proporcjonalnych (portion) - wypelnienie + reszta.
+pub fn progress_bar(percent: int) -> Element is
+    let mut p: int = percent
+    if p < 1 is p = 1 end
+    if p > 99 is p = 99 end
+    let sp1: Element = space()
+    let fillc: Element = container(sp1)
+    Element_free(sp1)
+    Element_set_class(fillc, "fillbar")
+    set_w_portion(fillc, p + 0.0)
+    set_h_px(fillc, 14.0)
+    let sp2: Element = space()
+    let rest: Element = container(sp2)
+    Element_free(sp2)
+    set_w_portion(rest, (100 - p) + 0.0)
+    set_h_px(rest, 14.0)
+    let k: List_Element = List_Element_new()
+    add(k, fillc)
+    add(k, rest)
+    let r: Element = v_row(k, 0.0)
+    let track: Element = container(r)
+    Element_free(r)
+    Element_set_class(track, "track")
+    set_w_fill(track)
+    set_h_px(track, 14.0)
+    return track
+end
+
+;; Pusty element rozciagliwy tylko poziomo (wypycha przyciski w prawo).
+pub fn filler_w() -> Element is
+    let e: Element = space()
+    set_w_fill(e)
+    return e
+end
